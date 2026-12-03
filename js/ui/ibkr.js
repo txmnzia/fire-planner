@@ -1,8 +1,8 @@
-import { el, eur } from "../util.js?v=8.38";
-import { state } from "../state.js?v=8.38";
-import { recalc } from "../recalc.js?v=8.38";
-import { parseIbkrStatement, importWarnings, sinceLast, snapshotFromImport } from "../ibkr.js?v=8.38";
-import { renderNwHistory } from "./nwHistory.js?v=8.38";
+import { el, eur } from "../util.js?v=8.39";
+import { state } from "../state.js?v=8.39";
+import { recalc } from "../recalc.js?v=8.39";
+import { parseIbkrStatement, importWarnings, sinceLast, snapshotFromImport } from "../ibkr.js?v=8.39";
+import { renderNwHistory } from "./nwHistory.js?v=8.39";
 
 // ── Portfolio check-in (v8.10) ──────────────────────────────────────────────
 // An import sets "today's" investments, the unrealised gain %, the as-of date

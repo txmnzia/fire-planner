@@ -1,8 +1,8 @@
-import { el, fmtK } from "../util.js?v=8.38";
-import { state } from "../state.js?v=8.38";
-import { getScenarioName } from "../inputs.js?v=8.38";
-import { runConfidenceOrdered } from "../montecarlo.js?v=8.38";
-import { COLORS, buildChart } from "./charts.js?v=8.38";
+import { el, fmtK } from "../util.js?v=8.39";
+import { state } from "../state.js?v=8.39";
+import { getScenarioName } from "../inputs.js?v=8.39";
+import { runConfidenceOrdered } from "../montecarlo.js?v=8.39";
+import { COLORS, buildChart } from "./charts.js?v=8.39";
 
 // Monte Carlo on the Results tab (v8.30, issue #21). No Run button: every
 // recalc() marks the results stale and schedules a run in a module worker
@@ -76,7 +76,7 @@ function startRun(){
   if (useWorker && typeof Worker !== 'undefined') {
     try {
       if (worker) worker.terminate();                   // latest wins: drop the older run
-      worker = new Worker(new URL("../mcWorker.js?v=8.38", import.meta.url), { type: 'module' });
+      worker = new Worker(new URL("../mcWorker.js?v=8.39", import.meta.url), { type: 'module' });
       worker.onmessage = e => {
         const m = e.data; if (m.gen !== gen) return;
         if (m.error) { console.error('Monte Carlo worker:', m.error); fallback(); return; }
@@ -143,22 +143,10 @@ const RISK_ROWS = [
   ['perYear', 'Gap in such a year', 'Average money missing in a year below 90% of budget, over all histories, in today\u2019s \u20ac, and as a share of that year\u2019s budget.'],
   ['badCase', 'Bad case (1 in 10)', 'Total money missing over the whole retirement, averaged over the worst 1 history in 10, in today\u2019s \u20ac; in brackets, how many years of your budget that is. Counts how deep and how many years.'],
 ];
-// One rule for the bad-case colour and the tile chip (v8.37, owner): the bad case
-// in years of budget. Under 0.5 y Safe, under 2 y Tight, else Risky.
+// The bad-case colour: the bad case in years of budget. Under 0.5 y green, under
+// 2 y amber, else red (the Safe/Tight/Risky chip of v8.37 went in v8.39).
 export function riskLevel(years){
   return years < 0.5 ? { cls: 'ok', label: 'Safe' } : years < 2 ? { cls: 'mid', label: 'Tight' } : { cls: 'err', label: 'Risky' };
-}
-// The tile chip: the risk verdict at this stop age, painted when the scenario's
-// Monte Carlo result arrives (… while pending, dimmed while stale).
-function chipInner(i){
-  const rc = riskCells(i);
-  if (!rc.cells) return { cls: '', text: rc.pending ? '\u2026' : '\u2014', stale: rc.stale };
-  const r = results[i].r, lv = riskLevel(r.budgetYear > 0 ? r.badCase / r.budgetYear : 0);
-  return { cls: lv.cls, text: lv.label, stale: rc.stale };
-}
-export function mcChipHTML(i){
-  const c = chipInner(i);
-  return '<span class="ms-chip '+c.cls+(c.stale?' stale':'')+'" id="tileChip'+i+'" title="Risk if you stop at this age: the bad case (worst 1 history in 10) is under half a year of budget (Safe), under 2 years (Tight) or more (Risky).">'+c.text+'</span>';
 }
 function riskCells(i){
   if (missing[i]) return { cells: null, stale: false };
@@ -191,8 +179,6 @@ function paintMc(arrived){
   for (let i = 0; i < 5; i++) {
     const t = el('tileMc'+i);
     if (t) { t.innerHTML = riskInner(i); t.classList.toggle('stale', riskCells(i).stale); }
-    const ch = el('tileChip'+i);
-    if (ch) { const c = chipInner(i); ch.textContent = c.text; ch.className = 'ms-chip '+c.cls+(c.stale?' stale':''); }
   }
   paintStatus();
   const a = state.activeScIdx;

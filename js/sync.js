@@ -1,16 +1,16 @@
-import { el } from "./util.js?v=8.38";
-import { normalisePayChanges, migrateFromFields } from "./payChanges.js?v=8.38";
-import { state, features } from "./state.js?v=8.38";
-import { LEGACY_RATE_TO_CODE } from "./inputs.js?v=8.38";
-import { recalc } from "./recalc.js?v=8.38";
-import { renderHoldings, renderCheckin } from "./ui/ibkr.js?v=8.38";
-import { renderNwHistory } from "./ui/nwHistory.js?v=8.38";
-import { refreshSituationControls } from "./ui/situation.js?v=8.38";
-import { updateAge, onWdMode, updateToggleUI } from "./ui/controls.js?v=8.38";
-import { db } from "./db.js?v=8.38";
-import { migrateSpending } from "./spendMigration.js?v=8.38";
-import { normaliseRentMoves, normaliseResidence } from "./countries.js?v=8.38";
-import { normalisePensionsMore } from "./pensions.js?v=8.38";
+import { el } from "./util.js?v=8.39";
+import { normalisePayChanges, migrateFromFields } from "./payChanges.js?v=8.39";
+import { state, features } from "./state.js?v=8.39";
+import { LEGACY_RATE_TO_CODE } from "./inputs.js?v=8.39";
+import { recalc } from "./recalc.js?v=8.39";
+import { renderHoldings, renderCheckin } from "./ui/ibkr.js?v=8.39";
+import { renderNwHistory } from "./ui/nwHistory.js?v=8.39";
+import { refreshSituationControls } from "./ui/situation.js?v=8.39";
+import { updateAge, onWdMode, updateToggleUI } from "./ui/controls.js?v=8.39";
+import { db } from "./db.js?v=8.39";
+import { migrateSpending } from "./spendMigration.js?v=8.39";
+import { normaliseRentMoves, normaliseResidence } from "./countries.js?v=8.39";
+import { normalisePensionsMore } from "./pensions.js?v=8.39";
 
 // ── STATE + SYNC ────────────────────────────────────────────────────────────
 const SYNC_FIELDS = [

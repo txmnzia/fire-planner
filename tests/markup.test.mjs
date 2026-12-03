@@ -71,7 +71,7 @@ test('v8.32: the Scenarios tab models life events only; results live on the Resu
   const fn = cards.slice(cards.indexOf('export function renderSummaryTiles'));
   assert.match(fn, /scenarioGridResults\(sc, gl, proj, stops \? stops\[i\] : null\)/);
   assert.match(fn, /computeCardMetrics\(sc, gl, proj\)/);
-  for (const k of ['Stop age', 'NW at stop', 'Progress today', 'Money lasts']) assert.ok(fn.includes("'" + k + "'"), k);
+  for (const k of ['Stop year', 'NW at stop', 'Progress today', 'Money lasts']) assert.ok(fn.includes("'" + k + "'"), k);
   assert.ok(!/twoRowsHTML\(/.test(fn.slice(0, fn.indexOf('\n}\n'))), 'v8.33: no duplicate Your FIRE row on the tile');
   // v8.34: one fixed row set, so rows line up across tiles
   assert.match(fn, /const used = ROWS\.filter\(\(\[k\]\) => tiles\.some\(t => t\.cells\[k\]\)\);/);
@@ -109,7 +109,7 @@ test('v8.30 (#21): Monte Carlo lives on Results, runs by itself, settings in Ass
   for (const k of ['Falls below 90%', 'Gap in such a year', 'Bad case (1 in 10)']) assert.ok(mcSrc.includes("'" + k + "'"), k);
   // v8.37: the tile chip is the risk verdict, one rule shared with the bad-case colour
   assert.match(mcSrc, /const cls = riskLevel\(years\)\.cls;/);
-  assert.match(read('js/ui/cards.js'), /: mcChipHTML\(i\);/);
+  assert.match(read('js/ui/cards.js'), /'">Stop at '\+sc\.retAge\+'<\/span>'/);
   assert.ok(!/Funded'|On Track'/.test(read('js/ui/cards.js').slice(read('js/ui/cards.js').indexOf('export function renderSummaryTiles'))), 'no Funded / On Track chip on the tiles');
   for (const id of ['mcStatus', 'legBands'])
     assert.equal(count(id), 1, id);

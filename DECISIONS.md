@@ -5,6 +5,14 @@ for each and what was rejected. The formulas themselves live in README.md; past 
 in AUDIT.md. When a decision here changes, add a new entry rather than rewriting the
 old one, so the history stays readable. No personal figures here (CLAUDE.md rule 7).
 
+## 2026-12-03 · v8.39 The tile chip is the stop age
+
+- **Owner:** the overview on each tile is the stop age itself ("Stop at 59"). The row
+  under it shows the stop year and the average-markets age.
+- The Safe / Tight / Risky chip (v8.37) is removed: once the stop age is set at 90%
+  confidence, every tile sits at about the same risk and the chip read the same.
+  *Rejected:* years-to-stop countdown, "+N y for 90%", likely leftover at 90.
+
 ## 2026-12-03 · v8.38 One withdrawal logic, a guardrail, and the stop age at 90%
 
 - **Owner:** use the 4% rule as it was defined (Bengen/Trinity): a fixed real budget,

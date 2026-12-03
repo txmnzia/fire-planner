@@ -1,10 +1,10 @@
-import { el, eur, fmtK } from "../util.js?v=8.38";
-import { scenarioIssues } from "../checks.js?v=8.38";
-import { state } from "../state.js?v=8.38";
-import { getScenarioName } from "../inputs.js?v=8.38";
-import { vsPlanFor } from "./planLine.js?v=8.38";
-import { portReturnAt, yearOneBudget, yearOnePermBudget, partnerContributionNote, project, pensionMonthlyAt, taxRateAt, homeEquityAt, scGl } from "../engine.js?v=8.38";
-import { mcHeadlineHTML, mcChipHTML, confFor } from "./mcTab.js?v=8.38";
+import { el, eur, fmtK } from "../util.js?v=8.39";
+import { scenarioIssues } from "../checks.js?v=8.39";
+import { state } from "../state.js?v=8.39";
+import { getScenarioName } from "../inputs.js?v=8.39";
+import { vsPlanFor } from "./planLine.js?v=8.39";
+import { portReturnAt, yearOneBudget, yearOnePermBudget, partnerContributionNote, project, pensionMonthlyAt, taxRateAt, homeEquityAt, scGl } from "../engine.js?v=8.39";
+import { mcHeadlineHTML, confFor } from "./mcTab.js?v=8.39";
 
 // ── MILESTONE RENDER ───────────────────────────────────────────────────────
 const SC_COLORS=["s1","s2","s3","s4","s5"];
@@ -248,7 +248,7 @@ export function renderSummaryTiles(projs, gl, scenarios, stops) {
   // drawn on every tile ("—" where it does not apply), each row is one line, and a
   // row with a sub-line on any tile reserves it on all, so rows line up across tiles.
   const ROWS = [
-    ['age', 'Stop age', 'The earliest age at which 9 market histories in 10 never fall below 90% of your budget (with the 10% guardrail in bad years). Under it: the age if every year is exactly average.'],
+    ['age', 'Stop year', 'The year you stop, at the earliest age at which 9 market histories in 10 never fall below 90% of your budget (with the 10% guardrail in bad years). Under it: the age if every year is exactly average.'],
     ['plan', 'vs Plan', ''],
     ['fire', 'FIRE Number', ''],
     ['nw', 'NW at stop', 'Portfolio + cash + home equity (home value minus the loan left) when you stop. The FIRE number is compared with the portfolio only.'],
@@ -265,7 +265,7 @@ export function renderSummaryTiles(projs, gl, scenarios, stops) {
     const st = stops ? stops[i] : {};
     const ageSub = missing ? '' : st.confPending ? 'working out the 90% age\u2026'
       : st.detAge == null ? '' : st.detAge === sc.retAge ? 'same at average markets' : st.detAge + ' at average markets';
-    const cells = { age: { v: r.stopAgeText, sub: ageSub, cls: missing || st.confPending ? 'muted' : (r.stopFound ? '' : 'err') } };
+    const cells = { age: { v: r.stopFound && !missing ? String(m.retYear) : r.stopAgeText, sub: ageSub, cls: missing || st.confPending ? 'muted' : (r.stopFound ? '' : 'err') } };
     if (!missing) {
       cells.plan = vsPlanCell(m);
       cells.fire = fireNumCell(m, gl);
@@ -275,13 +275,13 @@ export function renderSummaryTiles(projs, gl, scenarios, stops) {
       if (m.infeasibleYear != null) cells.under = { v: m.infeasibleYear + ' (savings exhausted)', cls: 'err' };
       if (!r.lastsOk) cells.lasts = { v: r.lasts, cls: 'err' };
     }
-    // v8.37 (owner): the chip is the risk at this stop age (Safe / Tight / Risky,
-    // mcTab.js), not "funded at average returns", which every found stop age is by
-    // construction. Only a missing input or no funded age up to 75 override it.
+    // v8.39 (owner): the chip is the stop age itself, the overview number (the
+    // Safe/Tight/Risky verdict went: at a 90% stop age it read the same on every
+    // tile). Dimmed while the 90% age is being worked out.
     const chip = missing
       ? '<span class="ms-chip err">\u26a0 Missing input</span>'
       : !r.stopFound ? '<span class="ms-chip err">\u00d7 Not by 75</span>'
-      : mcChipHTML(i);
+      : '<span class="ms-chip age'+(st.confPending?' stale':'')+'">Stop at '+sc.retAge+'</span>';
     return { cells, chip };
   });
   const used = ROWS.filter(([k]) => tiles.some(t => t.cells[k]));

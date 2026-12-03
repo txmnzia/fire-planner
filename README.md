@@ -666,8 +666,8 @@ Results tile rows (v8.33: the owner's choice of FIRE metrics; each row once):
 
 | Row | Meaning | Source |
 |---|---|---|
-| Stop age | v8.38: earliest age with ≤ 1 history in 10 below 90% of budget; under it, the average-markets age | `mcFindStopAge()` via `withConfidenceAges()` |
-| Chip | the risk at this stop age (v8.37): **Safe** (bad case under 0.5 year of budget), **Tight** (under 2 years), **Risky**; × Not by 75 when no age is funded; ⚠ Missing input | `riskLevel()` in `mcTab.js` |
+| Stop year | v8.38/39: the year of the 90% stop age (earliest age with ≤ 1 history in 10 below 90% of budget; the age is in the chip); under it, the average-markets age | `mcFindStopAge()` via `withConfidenceAges()` |
+| Chip | v8.39: **Stop at {age}**, the 90% stop age (dimmed while it is worked out); × Not by 75 when no age up to 75 passes; ⚠ Missing input. The v8.37 Safe / Tight / Risky verdict was removed: at a 90% stop age it read the same on every tile | `renderSummaryTiles()` |
 | Stop age | earliest funded age · its year; "not by 75" in red | `earliestStopAge()` |
 | vs Plan | years ahead/behind the frozen plan (only with a plan) | `computeCardMetrics().vsPlan` |
 | FIRE Number | portfolio needed at the stop age (% mode: also the lower figure crediting pensions) | `proj.fireTarget` via `fireNumCell()` |
@@ -1321,7 +1321,7 @@ budget (`SHORT_LIMIT`).
 |---|---|
 | **Falls below 90%** | share of histories with at least one short year |
 | **Gap in such a year** | average shortfall over all short years of all histories (€/yr, today's €), and as a share of those years' budgets |
-| **Bad case (1 in 10)** | each history's total shortfall over the whole plan, averaged over the worst 10% of histories; also in years of the plan's average retirement budget (today's €). Green under 0.5 y, amber under 2 y, red above; the same rule sets the tile chip Safe / Tight / Risky (v8.37) |
+| **Bad case (1 in 10)** | each history's total shortfall over the whole plan, averaged over the worst 10% of histories; also in years of the plan's average retirement budget (today's €). Green under 0.5 y, amber under 2 y, red above |
 
 Why these: the first says how often, the second how deep, the third how much in total
 in a bad case, counting depth and duration (ten years at 85% weigh ten times one year

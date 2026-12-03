@@ -660,6 +660,7 @@ input[type="range"]::-moz-range-thumb{width:13px;height:13px;border-radius:50%;b
 .ms-chip.ok{background:var(--oka);color:var(--ok);}
 .ms-chip.err{background:var(--erra);color:var(--err);}
 .ms-chip.mid{background:var(--s2a);color:var(--s2c);}
+.ms-chip.age{background:var(--dim);color:var(--text);font-family:'DM Mono',monospace;font-size:11px;}
 .ms-chip.stale{opacity:.4;}
 .sc-result-rows{display:flex;flex-direction:column;gap:3px;}
 .sc-result-row{display:flex;justify-content:space-between;align-items:baseline;}
