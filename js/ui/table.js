@@ -1,5 +1,5 @@
-import { el, fmtK } from "../util.js?v=8.39";
-import { state } from "../state.js?v=8.39";
+import { el, fmtK } from "../util.js?v=8.39.1";
+import { state } from "../state.js?v=8.39.1";
 
 // ── TABLE ──────────────────────────────────────────────────────────────────
 export function renderTable(projs,gl) {

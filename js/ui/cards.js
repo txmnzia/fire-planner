@@ -1,10 +1,10 @@
-import { el, eur, fmtK } from "../util.js?v=8.39";
-import { scenarioIssues } from "../checks.js?v=8.39";
-import { state } from "../state.js?v=8.39";
-import { getScenarioName } from "../inputs.js?v=8.39";
-import { vsPlanFor } from "./planLine.js?v=8.39";
-import { portReturnAt, yearOneBudget, yearOnePermBudget, partnerContributionNote, project, pensionMonthlyAt, taxRateAt, homeEquityAt, scGl } from "../engine.js?v=8.39";
-import { mcHeadlineHTML, confFor } from "./mcTab.js?v=8.39";
+import { el, eur, fmtK } from "../util.js?v=8.39.1";
+import { scenarioIssues } from "../checks.js?v=8.39.1";
+import { state } from "../state.js?v=8.39.1";
+import { getScenarioName } from "../inputs.js?v=8.39.1";
+import { vsPlanFor } from "./planLine.js?v=8.39.1";
+import { portReturnAt, yearOneBudget, yearOnePermBudget, partnerContributionNote, project, pensionMonthlyAt, taxRateAt, homeEquityAt, scGl } from "../engine.js?v=8.39.1";
+import { mcHeadlineHTML, confFor } from "./mcTab.js?v=8.39.1";
 
 // ── MILESTONE RENDER ───────────────────────────────────────────────────────
 const SC_COLORS=["s1","s2","s3","s4","s5"];
@@ -275,13 +275,13 @@ export function renderSummaryTiles(projs, gl, scenarios, stops) {
       if (m.infeasibleYear != null) cells.under = { v: m.infeasibleYear + ' (savings exhausted)', cls: 'err' };
       if (!r.lastsOk) cells.lasts = { v: r.lasts, cls: 'err' };
     }
-    // v8.39 (owner): the chip is the stop age itself, the overview number (the
+    // v8.39/v8.39.1 (owner): the chip is the stop age itself ("46 yo"), the overview number (the
     // Safe/Tight/Risky verdict went: at a 90% stop age it read the same on every
     // tile). Dimmed while the 90% age is being worked out.
     const chip = missing
       ? '<span class="ms-chip err">\u26a0 Missing input</span>'
       : !r.stopFound ? '<span class="ms-chip err">\u00d7 Not by 75</span>'
-      : '<span class="ms-chip age'+(st.confPending?' stale':'')+'">Stop at '+sc.retAge+'</span>';
+      : '<span class="ms-chip age'+(st.confPending?' stale':'')+'" title="Stop age (90% confidence)">'+sc.retAge+' yo</span>';
     return { cells, chip };
   });
   const used = ROWS.filter(([k]) => tiles.some(t => t.cells[k]));

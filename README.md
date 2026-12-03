@@ -667,7 +667,7 @@ Results tile rows (v8.33: the owner's choice of FIRE metrics; each row once):
 | Row | Meaning | Source |
 |---|---|---|
 | Stop year | v8.38/39: the year of the 90% stop age (earliest age with ≤ 1 history in 10 below 90% of budget; the age is in the chip); under it, the average-markets age | `mcFindStopAge()` via `withConfidenceAges()` |
-| Chip | v8.39: **Stop at {age}**, the 90% stop age (dimmed while it is worked out); × Not by 75 when no age up to 75 passes; ⚠ Missing input. The v8.37 Safe / Tight / Risky verdict was removed: at a 90% stop age it read the same on every tile | `renderSummaryTiles()` |
+| Chip | v8.39: **{age} yo**, the 90% stop age (dimmed while it is worked out); × Not by 75 when no age up to 75 passes; ⚠ Missing input. The v8.37 Safe / Tight / Risky verdict was removed: at a 90% stop age it read the same on every tile | `renderSummaryTiles()` |
 | Stop age | earliest funded age · its year; "not by 75" in red | `earliestStopAge()` |
 | vs Plan | years ahead/behind the frozen plan (only with a plan) | `computeCardMetrics().vsPlan` |
 | FIRE Number | portfolio needed at the stop age (% mode: also the lower figure crediting pensions) | `proj.fireTarget` via `fireNumCell()` |
