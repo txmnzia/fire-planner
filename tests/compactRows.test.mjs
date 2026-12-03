@@ -26,7 +26,7 @@ test('Changes tab: nudged numbers are − value + steppers, the range is not sho
     assert.match(s, /type="range" data-for="[^"]+" aria-hidden="true" tabindex="-1"/);
   }
   assert.match(read('css/styles.css'), /\.step input\[type=range\]\{display:none;\}/);
-  for (const id of ['lifeExp', 'childCostUntilAge', 'childMaternityMonths', 'partnerLeaveMonths', 'swr']) assert.ok(chg.includes('data-for="' + id + '"'), id);
+  for (const id of ['lifeExp', 'childCostUntilAge', 'childMaternityMonths', 'partnerLeaveMonths']) assert.ok(chg.includes('data-for="' + id + '"'), id);
 });
 
 test('Changes tab: leave is one line per person, You and Partner are separate tiles', () => {
@@ -65,11 +65,11 @@ test('windfalls: the name is saved and loaded (sync keeps it, capped at 40 chars
 
 test('v8.18.2: fields flow side by side, a caption above each; a field keeps its own controls together', () => {
   const field = lbl => { const i = chg.indexOf('<div class="frow-l">' + lbl); assert.ok(i > 0, lbl); const st = chg.lastIndexOf('<div class="frow"', i); return chg.slice(st, chg.indexOf('<div class="frow"', i + 1)); };
-  const together = { 'Withdrawal': ['wdMode', 'swr_wrap', '"swr"'], 'Cash &amp; savings': ['cash_disp', 'cashReturn'],
+  const together = { 'Bad-year cut': ['guardCut'], 'Cash &amp; savings': ['cash_disp', 'cashReturn'],
     'Country today': ['retCountry', 'taxNow'], 'Born': ['dob', 'lifeExp'], 'Her take-home': ['partnerInc', 'partnerRetAge'],
     'Loan rate': ['propMortgageRate', 'propMortgageTerm'], 'Your parental leave': ['childMaternityMonths', 'childMaternityIncome'] };
   for (const [lbl, ids] of Object.entries(together)) { const r = field(lbl); for (const id of ids) assert.ok(r.includes(id), lbl + ' has ' + id); }
-  assert.match(field('Withdrawal'), /<span class="frow-grp" id="swr_wrap">/);   // hidden in fixed mode
+  assert.ok(!/name="wdMode"/.test(chg), 'v8.38: one withdrawal logic, no mode switch');
   for (const [lbl, id] of [['Stocks return', 'stockRet'], ['Bonds return', 'bondRet'], ['Inflation', 'inflation'], ['Bonds now', 'bondAllocNow'],
     ['Bonds when you stop', 'bondAllocRet'], ['You pay into joint', 'samPaysIn'], ['She pays into joint', 'partnerPaysIn']]) assert.ok(field(lbl).includes(id), lbl);
   const css = read('css/styles.css');

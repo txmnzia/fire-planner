@@ -91,10 +91,12 @@ test('scenario grid: stop ages are automatic (no input, saved value kept hidden 
 });
 
 test('every tab uses the automatic stop ages (recalc and Monte Carlo)', () => {
-  assert.match(read('js/recalc.js'), /const stops=withStopAges\(\[1,2,3,4,5\]\.map\(s=>getScenario\(s,gl\)\),gl\);/);
+  assert.match(read('js/recalc.js'), /const det=withStopAges\(\[1,2,3,4,5\]\.map\(s=>getScenario\(s,gl\)\),gl\);/);
+  // v8.38: the Results use the 90% confidence ages on top of the average-markets ones
+  assert.match(read('js/recalc.js'), /const stops=withConfidenceAges\(state\.lastDetStops,gl\);/);
   // v8.30: Monte Carlo runs on recalc's own scenarios (state.lastScenarios), never re-reads the form
   const mc = read('js/ui/mcTab.js');
-  assert.match(mc, /const gl = state\.lastGl, scenarios = state\.lastScenarios;/);
+  assert.match(mc, /const gl = state\.lastGl, det = state\.lastDetStops;/);
   assert.ok(!/getScenario\(|getGlobals\(/.test(mc), 'mcTab must not build its own scenarios');
 });
 
@@ -120,11 +122,11 @@ test('v8.30 (#21): Monte Carlo lives on Results, runs by itself, settings in Ass
   // staleness before drawing, run after; recentering always on
   const rc = read('js/recalc.js');
   assert.ok(rc.indexOf('markMcStale();') > -1 && rc.indexOf('markMcStale();') < rc.indexOf('buildChart('), 'stale before the chart draws');
-  assert.ok(rc.indexOf('scheduleMcRun();') > rc.indexOf('buildChart('), 'run scheduled after rendering');
+  assert.ok(rc.indexOf('scheduleMcRun(renderResults') > rc.indexOf('renderResults();'), 'run scheduled after rendering');
   assert.match(read('js/ui/mcTab.js'), /recenter: true \}/);
   // the worker only relays to the pure engine
   const w = read('js/mcWorker.js');
-  assert.match(w, /import \{ runMonteCarloOrdered \} from "\.\/montecarlo\.js/);
+  assert.match(w, /import \{ runConfidenceOrdered \} from "\.\/montecarlo\.js/);
   assert.ok(!/document|window|localStorage/.test(w.replace(/\/\/.*$/gm, '')));
 });
 

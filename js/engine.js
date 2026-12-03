@@ -1,5 +1,5 @@
-import { healthPresetMonthly } from "./health.js?v=8.37";
-import { accrualGrossMonthly, pensionNet } from "./pensions.js?v=8.37";
+import { healthPresetMonthly } from "./health.js?v=8.38";
+import { accrualGrossMonthly, pensionNet } from "./pensions.js?v=8.38";
 // ── MATH ───────────────────────────────────────────────────────────────────
 export function portReturnAt(gl, age, retAge) {
   const sNow=gl.stockAlloc, sRet=1-gl.bondAllocRet;
@@ -760,6 +760,8 @@ export function computeFireTarget(fromAge, sc, gl, taxMult, opts) {
   return Math.round(Math.max(0, pv1+pv2 + childCostPV() + propNetPV()));
 }
 
+// v8.38 guardrail trigger: the withdrawal rate 20% above the plan's (Guyton-Klinger)
+export const GUARD_TRIGGER = 1.2;
 export function project(sc, gl, opts) {
   gl = scGl(gl, sc);
   opts = opts || {};
@@ -1007,6 +1009,19 @@ export function project(sc, gl, opts) {
         row.swrTarget=Math.round(budget);
         row.setAside = Math.round(saGrown);   // reserve this year (after growth), not drawn on
       } else {
+        // v8.38 guardrail (owner, DECISIONS 2026-12-03; Guyton-Klinger capital-
+        // preservation rule, one step, capped): when the money is more than ~17%
+        // behind the plan's own path this year (= the withdrawal rate 20% above
+        // what the plan expects), spend (1 − gl.guardCut) of the living costs.
+        // Fixed costs (mortgage, child, ownership, health) are never cut. Only
+        // Monte Carlo passes opts.planValues, so the plan itself never triggers it.
+        row.budgetFull=Math.round(budget);
+        const planV = opts.planValues ? opts.planValues[years.length] : null;
+        if (planV != null && (gl.guardCut||0) > 0 && (portfolioBefore+cashBefore) < planV/GUARD_TRIGGER) {
+          const fixedPart = childCost + mortgageAnnRet + ownAnnRet + healthAnn;
+          const cut = Math.max(0, budget - fixedPart) * gl.guardCut;
+          budget -= cut; row.guardCut = Math.round(cut);
+        }
         const needNet=budget+purchaseCost-otherInc;        // net cash the portfolio must produce
         if (needNet>0) { gross=needNet/netFrac; }
         else { gross=0; surplus=-needNet; }                // income exceeds spending → reinvest

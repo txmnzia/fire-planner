@@ -94,7 +94,8 @@ Under Spending, deposits per month over the last 6 months of statements are comp
 | Child benefit / month | `childBenefit` | — (country preset) | EUR/month | v8.28, Child tile. Lowers the child cost; empty = Germany 259, France 0 |
 | Health insurance once you stop / month | `healthAfterStop` | — (country preset) | EUR/month | v8.26, in the **Where you live** tile (v8.26.1). Paid from your stop age until your first state pension; empty = the preset of the country you live in that year (see [Health insurance once you stop](#health-insurance-once-you-stop)) |
 | (last refresh) | `spendUpdated` | — | date | Stamped when one of the four numbers is edited; red after 6 months |
-| Withdrawal Rate | `swr` | 4% | % | %-of-portfolio mode only; % of the current portfolio available annually |
+| Bad-year cut | `guardCut` | 10% | % | v8.38 guardrail: living costs cut in simulated years more than ~17% behind the plan (0 = pure 4% rule) |
+| Withdrawal Rate | `swr` | 4% | % | Retired in v8.38 with the % of portfolio mode (hidden, kept for saved states) |
 
 ### Market Assumptions
 
@@ -207,6 +208,25 @@ own leave (`partnerIncomeAt(yr, gl, draw, sc)`, `twoPersonCost`).
 ---
 
 ## Withdrawal Modes
+
+> **v8.38 (owner): one withdrawal logic, the 4% rule's.** The "% of portfolio" mode is
+> gone: every scenario spends a fixed real budget and sells what is needed (Bengen /
+> Trinity), with a **bad-year guardrail** (`guardCut`, default 10%): in a simulated
+> history whose money is more than ~17% behind the plan's own path that year (the
+> withdrawal rate 20% above the plan's, Guyton-Klinger), living costs are cut by
+> `guardCut`; mortgage, child, ownership and health are never cut. The plan itself
+> assumes average years and never cuts. A saved `wdMode: 'swr'` is ignored. The
+> % mode sections below are kept as history; the engine branch is no longer reached.
+>
+> **Stop age at 90% confidence (v8.38, issue #22).** The plan's stop age (fixed-mode
+> DCF, average markets) is only a starting point. The Results use the earliest age
+> from it, up to 75, at which **at most 1 market history in 10 has a year below 90% of
+> budget** (`mcFindStopAge`, bisection, full set of histories, in the worker). The
+> tile shows that age with the average-markets age under it; until it arrives the
+> average-markets age is shown, dimmed. The **FIRE number** shown is then the
+> portfolio the plan has at that age (what it takes to stop then with 90% confidence),
+> with its **year-1 withdrawal rate** (gross sale ÷ that portfolio) to compare with the
+> 4% rule; "Progress today" and the chart's target line use it.
 
 ### Fixed Amount Mode (`wdMode = "fixed"`)
 
@@ -646,6 +666,7 @@ Results tile rows (v8.33: the owner's choice of FIRE metrics; each row once):
 
 | Row | Meaning | Source |
 |---|---|---|
+| Stop age | v8.38: earliest age with ≤ 1 history in 10 below 90% of budget; under it, the average-markets age | `mcFindStopAge()` via `withConfidenceAges()` |
 | Chip | the risk at this stop age (v8.37): **Safe** (bad case under 0.5 year of budget), **Tight** (under 2 years), **Risky**; × Not by 75 when no age is funded; ⚠ Missing input | `riskLevel()` in `mcTab.js` |
 | Stop age | earliest funded age · its year; "not by 75" in red | `earliestStopAge()` |
 | vs Plan | years ahead/behind the frozen plan (only with a plan) | `computeCardMetrics().vsPlan` |

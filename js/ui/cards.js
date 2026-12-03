@@ -1,10 +1,10 @@
-import { el, eur, fmtK } from "../util.js?v=8.37";
-import { scenarioIssues } from "../checks.js?v=8.37";
-import { state } from "../state.js?v=8.37";
-import { getScenarioName } from "../inputs.js?v=8.37";
-import { vsPlanFor } from "./planLine.js?v=8.37";
-import { portReturnAt, yearOneBudget, yearOnePermBudget, partnerContributionNote, project, pensionMonthlyAt, taxRateAt, homeEquityAt, scGl } from "../engine.js?v=8.37";
-import { mcHeadlineHTML, mcChipHTML } from "./mcTab.js?v=8.37";
+import { el, eur, fmtK } from "../util.js?v=8.38";
+import { scenarioIssues } from "../checks.js?v=8.38";
+import { state } from "../state.js?v=8.38";
+import { getScenarioName } from "../inputs.js?v=8.38";
+import { vsPlanFor } from "./planLine.js?v=8.38";
+import { portReturnAt, yearOneBudget, yearOnePermBudget, partnerContributionNote, project, pensionMonthlyAt, taxRateAt, homeEquityAt, scGl } from "../engine.js?v=8.38";
+import { mcHeadlineHTML, mcChipHTML, confFor } from "./mcTab.js?v=8.38";
 
 // ── MILESTONE RENDER ───────────────────────────────────────────────────────
 const SC_COLORS=["s1","s2","s3","s4","s5"];
@@ -34,7 +34,7 @@ export function computeCardMetrics(sc, gl, proj) {
   const vsPlan = pos ? pos.years : null;   // +ve = ahead of plan
   const m = { retIdx, portRet, retYear, depletionYear, coastNow, coasting,
               vsPlan, vsPlanOpen: pos ? pos.open : false, vsPlanGap: pos ? pos.gap : null, vsPlanLabel: pos ? pos.label : '',
-              fireTarget: proj.fireTarget, fireTargetAdj: proj.fireTargetAdj, laterRise: !!proj.laterRise,
+              fireTarget: proj.fireTarget, fireTargetAdj: proj.fireTargetAdj, laterRise: !!proj.laterRise, wr90: proj.wr90 != null ? proj.wr90 : null,
               infeasibleYear: proj.infeasibleYear };
   // With the partner: the target is YOUR FIRE (your portfolio covers your cost:
   // own spending + your part of shared costs). Household FIRE was removed in v8.8.
@@ -99,7 +99,9 @@ export function computeCardMetrics(sc, gl, proj) {
   // (the target is in euros of the stop year, so it is deflated over the years to
   // the stop). Same basis as the verdict: % mode leaves cash out, fixed mode keeps it.
   const holdNow = (gl.invested || 0) + (gl.wdMode === 'swr' ? 0 : (gl.cash || 0));
-  const targetToday = proj.fireTarget / Math.pow(1 + gl.inflation, nAccum);
+  // v8.38: against the FIRE number shown (the 90% one once known)
+  m.fireShown = proj.fire90 != null ? proj.fire90 : proj.fireTarget;
+  const targetToday = m.fireShown / Math.pow(1 + gl.inflation, nAccum);
   m.progressNow = targetToday > 0 ? holdNow / targetToday : null;
   return m;
 }
@@ -139,6 +141,31 @@ export function withStopAges(scenarios, gl) {
   return scenarios.map(sc => {
     if (scenarioIssues(sc, gl).some(i => i.blocking)) return { found: false, missing: true, age: sc.retAge, sc, proj: project(sc, gl) };
     return { missing: false, ...earliestStopAge(sc, gl) };
+  });
+}
+
+// v8.38 (owner): the stop age the Results use is the earliest age at which 90% of
+// the market histories never fall below 90% of budget (mcFindStopAge, worker).
+// Until that arrives for the inputs on screen, the plan's average-markets age is
+// shown (confPending). `detAge` keeps the average-markets age for the tile.
+// The FIRE number at the 90% stop age is the portfolio the plan has then (what it
+// takes to stop at that age with 90% confidence), with its first-year withdrawal
+// rate (gross sale ÷ that portfolio) to compare with the 4% rule. A copy: the
+// average-markets projection stays untouched.
+export function with90(proj, sc, gl, found) {
+  if (!found) return proj;
+  const i = Math.max(0, Math.min(proj.values.length - 1, sc.retAge - gl.currentAge));
+  const v = proj.values[i], w = (proj.rows[i] || {}).withdrawal || 0;
+  return { ...proj, fire90: v, wr90: v > 0 ? w / v : null };
+}
+export function withConfidenceAges(detStops, gl) {
+  return detStops.map((d, i) => {
+    const detAge = d.found ? d.age : null;
+    if (d.missing) return { ...d, detAge };
+    const c = confFor(i);
+    if (!c) return { ...d, detAge, confPending: true };
+    const s = c.age === d.sc.retAge ? d.sc : { ...d.sc, retAge: c.age };
+    return { missing: false, found: c.found, age: c.age, sc: s, proj: with90(c.age === d.sc.retAge ? d.proj : project(s, gl), s, gl, c.found), detAge };
   });
 }
 
@@ -203,7 +230,9 @@ function fireNumCell(m, gl) {
   let sub = '';
   if (gl.wdMode === 'swr' && m.fireTargetAdj < m.fireTarget * 0.99) sub = eur(m.fireTargetAdj) + ' w/ pensions';
   else if (gl.wdMode === 'swr' && m.laterRise) sub = 'incl. later cost rise';   // v8.19 stricter rule
-  return { v: eur(m.fireTarget), sub, title: m.two ? 'Your FIRE number: your portfolio covering your own cost.' : '' };
+  // v8.38: at the 90% stop age, the portfolio then and its first-year withdrawal rate
+  if (m.wr90 != null) sub = 'withdraws ' + (m.wr90 * 100).toFixed(1) + '% in year 1';
+  return { v: eur(m.fireShown != null ? m.fireShown : m.fireTarget), sub, title: 'The portfolio this stop age needs: at the 90% age, the money the plan has then.' + (m.two ? ' Yours: your portfolio covering your own cost.' : '') };
 }
 
 // Results tiles (v8.32): the only place scenario results are shown. The Scenarios
@@ -219,7 +248,7 @@ export function renderSummaryTiles(projs, gl, scenarios, stops) {
   // drawn on every tile ("—" where it does not apply), each row is one line, and a
   // row with a sub-line on any tile reserves it on all, so rows line up across tiles.
   const ROWS = [
-    ['age', 'Stop age', 'The first age at which this scenario is funded, worked out by trying every age from today to 75.'],
+    ['age', 'Stop age', 'The earliest age at which 9 market histories in 10 never fall below 90% of your budget (with the 10% guardrail in bad years). Under it: the age if every year is exactly average.'],
     ['plan', 'vs Plan', ''],
     ['fire', 'FIRE Number', ''],
     ['nw', 'NW at stop', 'Portfolio + cash + home equity (home value minus the loan left) when you stop. The FIRE number is compared with the portfolio only.'],
@@ -232,7 +261,11 @@ export function renderSummaryTiles(projs, gl, scenarios, stops) {
     const m = computeCardMetrics(sc, gl, proj);
     const r = scenarioGridResults(sc, gl, proj, stops ? stops[i] : null);
     const missing = r.missing.length > 0;
-    const cells = { age: { v: r.stopAgeText, cls: missing ? 'muted' : (r.stopFound ? '' : 'err') } };
+    // v8.38: the 90% stop age, with the average-markets age under it
+    const st = stops ? stops[i] : {};
+    const ageSub = missing ? '' : st.confPending ? 'working out the 90% age\u2026'
+      : st.detAge == null ? '' : st.detAge === sc.retAge ? 'same at average markets' : st.detAge + ' at average markets';
+    const cells = { age: { v: r.stopAgeText, sub: ageSub, cls: missing || st.confPending ? 'muted' : (r.stopFound ? '' : 'err') } };
     if (!missing) {
       cells.plan = vsPlanCell(m);
       cells.fire = fireNumCell(m, gl);

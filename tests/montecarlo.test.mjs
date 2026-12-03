@@ -2,7 +2,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  mcGeoMean, mulberry32, mcBuildPath, mcPct, runMonteCarlo, runMonteCarloOrdered, mcRiskStats,
+  mcGeoMean, mulberry32, mcBuildPath, mcPct, runMonteCarlo, runMonteCarloOrdered, mcRiskStats, mcBuildPaths, mcFindStopAge, mcRunScenario,
   MC_HIST_STOCK, MC_HIST_BOND,
 } from '../js/montecarlo.js';
 import { project } from '../js/engine.js';
@@ -177,4 +177,38 @@ test('v8.37 riskLevel: Safe under half a year of budget, Tight under 2, Risky fr
   assert.equal(riskLevel(0).label, 'Safe'); assert.equal(riskLevel(0.49).label, 'Safe');
   assert.equal(riskLevel(0.5).label, 'Tight'); assert.equal(riskLevel(1.99).label, 'Tight');
   assert.equal(riskLevel(2).label, 'Risky'); assert.equal(riskLevel(16).cls, 'err');
+});
+
+// ── v8.38: guardrail and the 90% stop age ───────────────────────────────────
+test('guardrail: no plan reference (the plan itself) → never cuts; behind plan → cuts living costs only', () => {
+  const gl = makeGl({ wdMode: 'fixed', guardCut: 0.10 }), sc = { ...scenarios[0], retAge: 45 };
+  const plan = project(sc, gl);
+  assert.ok(plan.rows.every(r => !(r.guardCut > 0)), 'the plan never cuts');
+  // a crash right after the stop: −40% stocks and bonds for 3 years, average after
+  const seq = plan.years.map((_, t) => t >= 10 && t < 13 ? { stock: -0.4, bond: -0.4 } : null);
+  const bad = project(sc, gl, { returnSeq: seq, planValues: plan.values });
+  const cut = bad.rows.filter(r => r.guardCut > 0);
+  assert.ok(cut.length > 0, 'a 17%+ shortfall vs plan triggers the cut');
+  for (const r of cut) {
+    // cut = 10% of the living part, so never more than 10% of the full budget,
+    // and the year is behind the plan by more than 1/1.2
+    assert.ok(r.guardCut <= 0.10 * r.budgetFull + 1, r.yr + ' cut ≤ 10% of budget');
+    const t = r.yr - gl.baseYear;
+    assert.ok(bad.values[t] < plan.values[t] / 1.2 + 1e-6, r.yr + ' behind plan');
+  }
+  const none = project(sc, { ...gl, guardCut: 0 }, { returnSeq: seq, planValues: plan.values });
+  assert.ok(none.rows.every(r => !(r.guardCut > 0)), 'guardCut 0 = pure 4% rule');
+  // the cut keeps money in: the end is at least as good as without it
+  assert.ok(bad.finalNetWorth >= none.finalNetWorth - 1e-6);
+});
+
+test('mcFindStopAge: the age found is the first from the plan age with ≤10% of histories below 90%', () => {
+  const gl = makeGl({ wdMode: 'fixed', guardCut: 0.10 }), sc = { ...scenarios[0] };
+  const paths = mcBuildPaths(gl, { sims: 200, blockLen: 5, recenter: true, seed: 11 });
+  const from = 45, res = mcFindStopAge(sc, gl, paths, {}, from, 75);
+  assert.ok(res.age >= from && res.age <= 75);
+  if (res.found) {
+    assert.ok(res.result.shortRate <= 0.1 + 1e-9, 'passes at the age found');
+    if (res.age > from) assert.ok(mcRunScenario({ ...sc, retAge: res.age - 1 }, gl, paths, {}).shortRate > 0.1, 'fails the year before');
+  }
 });

@@ -85,7 +85,7 @@ test('markup: the banner exists, recalc renders it, and every field a check poin
   const html = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
   const recalc = readFileSync(new URL('../js/recalc.js', import.meta.url), 'utf8');
   assert.match(html, /id="inputIssues"[^>]*role="alert"/);
-  assert.match(recalc, /renderIssues\(scenarios,gl\)/);
+  assert.match(recalc, /renderIssues\(det\.map\(x=>x\.sc\),gl\)/);
   const fields = new Set([...allIssues([baseSc({ hasPartner: true })], emptyTwo()),
     ...scenarioIssues(baseSc(), emptyTwo())].map(i => i.field));
   assert.deepEqual([...fields].sort(), ['samPaysIn_disp', 'samPersonalNow_disp']);

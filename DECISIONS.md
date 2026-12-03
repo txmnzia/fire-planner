@@ -5,6 +5,23 @@ for each and what was rejected. The formulas themselves live in README.md; past 
 in AUDIT.md. When a decision here changes, add a new entry rather than rewriting the
 old one, so the history stays readable. No personal figures here (CLAUDE.md rule 7).
 
+## 2026-12-03 · v8.38 One withdrawal logic, a guardrail, and the stop age at 90%
+
+- **Owner:** use the 4% rule as it was defined (Bengen/Trinity): a fixed real budget,
+  sell what is needed. The **% of portfolio mode is removed** (it capped income at 4% of
+  the current portfolio, so lowering the rate made the measured risk worse, and its
+  every-year rule set the stop age).
+- **Guardrail, 10% (owner):** in a bad year, living costs drop 10%. Trigger: money
+  more than ~17% behind the plan's own path that year (the withdrawal rate 20% above
+  the plan's, Guyton-Klinger's capital-preservation rule, one capped step). Fixed costs
+  are never cut. *Rejected:* full Guyton-Klinger (cuts stack: −28% to −54% in history);
+  risk-based guardrails (a simulation inside each simulation, too heavy here).
+- **Stop age at 90% confidence (owner, issue #22):** earliest age at which at most 1
+  history in 10 falls below 90% of budget. The average-markets age stays visible under it.
+- **FIRE number = the portfolio at that age**, with its year-1 withdrawal rate.
+- Returns: 7% stocks kept; J.P. Morgan's 2026 forecast for global equities is 7%.
+  Life expectancy 90 and the pessimistic partner assumptions are the owner's choice.
+
 ## 2026-12-03 · v8.37 The tile chip is the risk, not "funded at average returns"
 
 - **Owner (option 2 of 2):** the chip says **Safe / Tight / Risky** from the bad case in

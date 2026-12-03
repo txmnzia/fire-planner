@@ -134,3 +134,16 @@ test('tile metrics: net worth at stop = portfolio + cash + home equity (scenario
   assert.equal(m.homeEquity, 0);
   assert.equal(m.netWorthAtStop, m.portRet);
 });
+
+test('v8.38 with90: FIRE number at the 90% age = the portfolio then; rate = year-1 sale ÷ it', async () => {
+  const { with90 } = await import('../js/ui/cards.js');
+  const gl = baseGl({ wdMode: 'fixed' }), sc = baseSc({ retAge: 50 }), p = project(sc, gl);
+  const x = with90(p, sc, gl, true), i = 50 - 35;
+  assert.equal(x.fire90, p.values[i]);
+  assert.ok(Math.abs(x.wr90 - p.rows[i].withdrawal / p.values[i]) < 1e-12);
+  assert.equal(p.fire90, undefined, 'the plan projection is not modified');
+  assert.equal(with90(p, sc, gl, false), p, 'no 90% age: unchanged');
+  // progress today follows the number shown
+  const m = computeCardMetrics(sc, gl, x);
+  assert.ok(Math.abs(m.progressNow - (150000 + 10000) / (x.fire90 / Math.pow(1.02, 15))) < 1e-12);
+});

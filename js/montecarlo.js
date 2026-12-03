@@ -1,4 +1,4 @@
-import { project, rowCost } from "./engine.js?v=8.37";
+import { project, rowCost } from "./engine.js?v=8.38";
 
 // ── MONTE CARLO ENGINE ───────────────────────────────────────────────────────
 // Historical block-bootstrap simulation. Each simulated path is built by stitching
@@ -127,12 +127,13 @@ export function mcRunScenario(sc, gl, paths, cfg){
   const defl = yr => Math.pow(1 + gl.inflation, yr - gl.baseYear);
   const byYear = Array.from({length:nYears}, () => new Float64Array(N));   // net worth bands
   const histories = new Array(N);
+  const det = project(sc, gl);                 // the plan: guardrail reference (v8.38) and budget
   for (let p=0;p<N;p++){
     // v8.36 (owner): the risk starts at the stop age, from the portfolio the plan
     // has then. Years before the stop use the plan's own returns (a null entry =
     // the deterministic glide-path return in project()); only retirement is random.
     const seq = paths[p].map((x, t) => t < retIdx ? null : x);
-    const proj = project(sc, gl, { returnSeq: seq });
+    const proj = project(sc, gl, { returnSeq: seq, planValues: det.values });
     for (let y=0;y<nYears;y++) byYear[y][p] = proj.values[y]!=null ? proj.values[y] : 0;
     histories[p] = proj.rows;
   }
@@ -145,7 +146,6 @@ export function mcRunScenario(sc, gl, paths, cfg){
   }
   const risk = mcRiskStats(histories, gl);
   // the plan's own retirement budget, today's €, per year
-  const det = project(sc, gl);
   let bs = 0, bn = 0;
   det.rows.forEach(row => { if (row.phase === 'ret') { bs += rowCost(row) / defl(row.yr); bn++; } });
   return {
@@ -168,9 +168,11 @@ export function mcRiskStats(histories, gl){
     let tot = 0, anyShort = false;
     for (const row of rows){
       const sf = row.shortfall || 0; if (sf <= 0) continue;
-      const d = defl(row.yr), bud = rowCost(row);
+      // v8.38: the full budget, before a guardrail cut (planned, accepted, so not
+      // "missing"); a year is short when cut + unpaid exceed 10% of it
+      const d = defl(row.yr), bud = row.budgetFull != null ? row.budgetFull : rowCost(row);
       tot += sf / d;
-      if (sf > (1 - SHORT_LIMIT) * bud) { anyShort = true; shortYears++; shortSum += sf / d; shortBudSum += bud / d; }
+      if ((row.guardCut || 0) + sf > (1 - SHORT_LIMIT) * bud + 1) { anyShort = true; shortYears++; shortSum += sf / d; shortBudSum += bud / d; }
     }
     total[p] = tot; if (anyShort) shortHist++;
   });
@@ -183,4 +185,39 @@ export function mcRiskStats(histories, gl){
     shortPerYearPct: shortBudSum > 0 ? shortSum / shortBudSum : 0,
     badCase: tail / k,
   };
+}
+
+// v8.38 (owner): the stop age at a confidence level. The earliest age from
+// `fromAge` (the plan's average-markets age) up to `maxAge` at which at most
+// (1 − confidence) of the histories have a year below 90% of budget, found by
+// bisection (risk falls as the stop age rises). Every candidate runs the full
+// set of paths, so the result shown is exactly the run that passed.
+export const CONFIDENCE = 0.9;
+export function mcFindStopAge(sc, gl, paths, cfg, fromAge, maxAge){
+  const ok = r => r.shortRate <= 1 - (cfg.confidence || CONFIDENCE) + 1e-9;
+  const runAt = a => mcRunScenario({ ...sc, retAge: a }, gl, paths, cfg);
+  const lo0 = Math.min(fromAge, maxAge);
+  let r = runAt(lo0);
+  if (ok(r)) return { age: lo0, found: true, result: r };
+  let rHi = runAt(maxAge);
+  if (!ok(rHi)) return { age: maxAge, found: false, result: rHi };
+  let lo = lo0, hi = maxAge;                    // ok(hi), !ok(lo)
+  while (hi - lo > 1) {
+    const mid = (lo + hi) >> 1, rm = runAt(mid);
+    if (ok(rm)) { hi = mid; rHi = rm; } else lo = mid;
+  }
+  return { age: hi, found: true, result: rHi };
+}
+// Worker job: each scenario in `order`, its confidence stop age and the run at it.
+// `fromAges[i]` = the plan's average-markets stop age, null = do not search.
+export function runConfidenceOrdered(scenarios, gl, cfg, order, fromAges, maxAge, onResult){
+  const paths = mcBuildPaths(gl, cfg);
+  for (const i of order) {
+    if (!scenarios[i]) continue;
+    const from = fromAges[i];
+    const res = from == null
+      ? { age: scenarios[i].retAge, found: false, result: mcRunScenario(scenarios[i], gl, paths, cfg) }
+      : mcFindStopAge(scenarios[i], gl, paths, cfg, from, maxAge);
+    onResult(i, res);
+  }
 }

@@ -1,22 +1,22 @@
-import { el, eur, numVal } from "./util.js?v=8.37";
-import { state } from "./state.js?v=8.37";
-import { getGlobals, getScenario } from "./inputs.js?v=8.37";
-import { renderSummaryTiles, withStopAges } from "./ui/cards.js?v=8.37";
-import { buildChart, buildFlowChart } from "./ui/charts.js?v=8.37";
-import { renderTable } from "./ui/table.js?v=8.37";
-import { renderExplanation } from "./ui/explanation.js?v=8.37";
-import { updateLabels } from "./ui/controls.js?v=8.37";
-import { markMcStale, scheduleMcRun, mcBandsFor } from "./ui/mcTab.js?v=8.37";
-import { scheduleSave } from "./sync.js?v=8.37";
-import { renderIssues } from "./ui/issues.js?v=8.37";
-import { renderPlans } from "./ui/plans.js?v=8.37";
-import { renderSpendReadout } from "./ui/spending.js?v=8.37";
-import { renderAssumptions } from "./ui/situation.js?v=8.37";
-import { renderCheckin } from "./ui/ibkr.js?v=8.37";
-import { renderResNotes, renderPropReadout } from "./ui/housing.js?v=8.37";
-import { renderUpdatePanel } from "./ui/versions.js?v=8.37";
-import { renderTiles } from "./ui/tiles.js?v=8.37";
-import { renderDefaults } from "./ui/defaults.js?v=8.37";
+import { el, eur, numVal } from "./util.js?v=8.38";
+import { state } from "./state.js?v=8.38";
+import { getGlobals, getScenario } from "./inputs.js?v=8.38";
+import { renderSummaryTiles, withStopAges, withConfidenceAges, STOP_AGE_MAX } from "./ui/cards.js?v=8.38";
+import { buildChart, buildFlowChart } from "./ui/charts.js?v=8.38";
+import { renderTable } from "./ui/table.js?v=8.38";
+import { renderExplanation } from "./ui/explanation.js?v=8.38";
+import { updateLabels } from "./ui/controls.js?v=8.38";
+import { markMcStale, scheduleMcRun, mcBandsFor } from "./ui/mcTab.js?v=8.38";
+import { scheduleSave } from "./sync.js?v=8.38";
+import { renderIssues } from "./ui/issues.js?v=8.38";
+import { renderPlans } from "./ui/plans.js?v=8.38";
+import { renderSpendReadout } from "./ui/spending.js?v=8.38";
+import { renderAssumptions } from "./ui/situation.js?v=8.38";
+import { renderCheckin } from "./ui/ibkr.js?v=8.38";
+import { renderResNotes, renderPropReadout } from "./ui/housing.js?v=8.38";
+import { renderUpdatePanel } from "./ui/versions.js?v=8.38";
+import { renderTiles } from "./ui/tiles.js?v=8.38";
+import { renderDefaults } from "./ui/defaults.js?v=8.38";
 
 // ── RECALC ──────────────────────────────────────────────────────────────────
 export function recalc() {
@@ -31,23 +31,32 @@ export function recalc() {
   renderCheckin();
   renderResNotes();
   renderPropReadout(gl);
-  // Each scenario stops at its earliest funded age (v8.1); every tab uses these.
-  const stops=withStopAges([1,2,3,4,5].map(s=>getScenario(s,gl)),gl);
-  const scenarios=stops.map(x=>x.sc);
-  const projs=stops.map(x=>x.proj);
-  renderIssues(scenarios,gl);
+  // Each scenario's plan stop age at average markets (v8.1); the Results then use
+  // the stop age at the confidence level (v8.38) as soon as Monte Carlo has it.
+  const det=withStopAges([1,2,3,4,5].map(s=>getScenario(s,gl)),gl);
+  renderIssues(det.map(x=>x.sc),gl);
   renderPlans(gl);
-  state.lastProjs=projs; state.lastGl=gl; state.lastScenarios=scenarios; state.lastStops=stops;
+  state.lastGl=gl; state.lastDetStops=det;
   // Monte Carlo results on screen were computed for the previous inputs: flag
   // them stale BEFORE the chart and tiles draw them (AUDIT.md T5).
   markMcStale();
-  renderUpdatePanel(gl);
   renderTiles(gl);
+  renderResults();
+  // v8.30/v8.38: risk + confidence stop ages in the background (debounced, latest wins)
+  scheduleMcRun(renderResults, Math.min(STOP_AGE_MAX, gl.lifeExp-1));
+  scheduleSave();
+}
+
+// Everything that depends on the stop ages: re-run when each scenario's confidence
+// stop age arrives from Monte Carlo (no new run, no save: inputs did not change).
+export function renderResults() {
+  const gl=state.lastGl; if (!gl || !state.lastDetStops) return;
+  const stops=withConfidenceAges(state.lastDetStops,gl);
+  const scenarios=stops.map(x=>x.sc), projs=stops.map(x=>x.proj);
+  state.lastProjs=projs; state.lastScenarios=scenarios; state.lastStops=stops;
+  renderUpdatePanel(gl);
   buildChart(projs,gl,mcBandsFor(state.activeScIdx)); buildFlowChart(projs,gl); renderTable(projs,gl);
   updateLabels();
   renderSummaryTiles(projs,gl,scenarios,stops);
   renderExplanation(projs,gl,scenarios);
-  // v8.30: the range runs in the background for the new inputs (debounced, latest wins).
-  scheduleMcRun();
-  scheduleSave();
 }

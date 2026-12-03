@@ -1,6 +1,6 @@
-import { el, fmt } from "../util.js?v=8.37";
-import { state } from "../state.js?v=8.37";
-import { planLineFor } from "./planLine.js?v=8.37";
+import { el, fmt } from "../util.js?v=8.38";
+import { state } from "../state.js?v=8.38";
+import { planLineFor } from "./planLine.js?v=8.38";
 
 // Chart.js instances are module-private; other modules resize via resizeResultsCharts().
 let chart = null, allocChart = null;
@@ -75,13 +75,13 @@ export function buildChart(projs,gl,bands) {
       {label:"Net Worth",data:combined,borderColor:color,backgroundColor:alpha,borderWidth:2.5,pointRadius:ptR,pointHoverRadius:ptHR,pointBackgroundColor:color,tension:.35,fill:false,order:1,spanGaps:true},
       {label:"Plan",data:planData,borderColor:fade,borderWidth:1.5,borderDash:[5,5],pointRadius:0,pointHoverRadius:4,tension:.35,fill:false,order:2,spanGaps:true},
     ];
-    ds.push({label:"FIRE Target",data:labels.map(()=>proj.fireTarget),borderColor:FIRE_LINE,borderWidth:1.5,pointRadius:0,tension:0,fill:false,order:3});
+    ds.push({label:"FIRE Target",data:labels.map(()=>proj.fire90 != null ? proj.fire90 : proj.fireTarget),borderColor:FIRE_LINE,borderWidth:1.5,pointRadius:0,tension:0,fill:false,order:3});
   } else {
     labels = proj.years;
     ds = [
       {label:"Portfolio",data:proj.values,borderColor:color,backgroundColor:alpha,borderWidth:2.5,pointRadius:0,pointHoverRadius:4,tension:.35,fill:false,order:1},
     ];
-    ds.push({label:"FIRE Target",data:labels.map(()=>proj.fireTarget),borderColor:FIRE_LINE,borderWidth:1.5,pointRadius:0,tension:0,fill:false,order:2});
+    ds.push({label:"FIRE Target",data:labels.map(()=>proj.fire90 != null ? proj.fire90 : proj.fireTarget),borderColor:FIRE_LINE,borderWidth:1.5,pointRadius:0,tension:0,fill:false,order:2});
   }
   // Two-person model: the partner's own portfolio as a dashed reference line
   // (start-of-year values from project(); never part of your net worth line).
@@ -104,7 +104,7 @@ export function buildChart(projs,gl,bands) {
     // Keep the plan readable: lucky histories compound far above it late in life,
     // so the 10–90% band is capped at the top of the plan, the target and the
     // 25–75% band (+10%); the exact values stay in the tooltip.
-    const cap = Math.max(proj.fireTarget||0, ...ds[0].data.filter(v=>v!=null), ...bands.p75) * 1.1;
+    const cap = Math.max((proj.fire90 != null ? proj.fire90 : proj.fireTarget)||0, ...ds[0].data.filter(v=>v!=null), ...bands.p75) * 1.1;
     ds.push(mk("__p10", at(bands.p10), false));
     ds.push(mk("__p90", at(bands.p90).map(v => v == null ? null : Math.min(v, cap)), base, outer));
     ds.push(mk("__p25", at(bands.p25), false));

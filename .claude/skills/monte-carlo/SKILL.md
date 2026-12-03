@@ -85,6 +85,19 @@ nothing changed. Tests rely on explicit seeds for determinism. Never fall back t
   `project()` changes MC automatically, and a parallel MC simulation would drift.
   Inflation stays deterministic (the user's input) by design in this version.
 
+## v8.38 — guardrail and the 90% stop age
+
+- One withdrawal logic (fixed real budget); `gl.wdMode` is always 'fixed'.
+- Guardrail in `project()` fixed branch: `opts.planValues` (the deterministic plan,
+  passed only by Monte Carlo) and `gl.guardCut`: when start-of-year money < plan /
+  `GUARD_TRIGGER` (1.2), living costs × (1 − guardCut); rows carry `budgetFull`,
+  `guardCut`. A guardrail year is planned: it is never a short year and its cut is not
+  shortfall.
+- `mcFindStopAge` bisects from the average-markets age to 75 on `shortRate ≤ 0.10`
+  (`CONFIDENCE`), every candidate on the full path set; `runConfidenceOrdered` is the
+  worker job; `withConfidenceAges` (cards.js) applies the ages; `renderResults`
+  (recalc.js) re-renders when each arrives (no new run, no save).
+
 ## The risk figures (v8.35) — exact definitions
 
 **v8.36: random from the stop age only.** `mcRunScenario` passes each path with

@@ -1,12 +1,12 @@
-import { activePlan } from "./planLine.js?v=8.37";
-import { el, numVal } from "../util.js?v=8.37";
-import { state, features } from "../state.js?v=8.37";
-import { getScenarioName } from "../inputs.js?v=8.37";
-import { recalc } from "../recalc.js?v=8.37";
-import { FIRE_LINE, buildChart, buildFlowChart, resizeResultsCharts } from "./charts.js?v=8.37";
-import { renderTable } from "./table.js?v=8.37";
-import { renderSummaryTiles } from "./cards.js?v=8.37";
-import { mcBandsFor } from "./mcTab.js?v=8.37";
+import { activePlan } from "./planLine.js?v=8.38";
+import { el, numVal } from "../util.js?v=8.38";
+import { state, features } from "../state.js?v=8.38";
+import { getScenarioName } from "../inputs.js?v=8.38";
+import { recalc } from "../recalc.js?v=8.38";
+import { FIRE_LINE, buildChart, buildFlowChart, resizeResultsCharts } from "./charts.js?v=8.38";
+import { renderTable } from "./table.js?v=8.38";
+import { renderSummaryTiles } from "./cards.js?v=8.38";
+import { mcBandsFor } from "./mcTab.js?v=8.38";
 
 // ── TAB SWITCHING ──────────────────────────────────────────────────────────
 export function switchTab(name) {
@@ -79,12 +79,7 @@ export function toggleTable() {
 
 // ── WD MODE ────────────────────────────────────────────────────────────────
 export function onWdMode() {
-  const mode=(document.querySelector('input[name="wdMode"]:checked')||{value:'fixed'}).value;
-  const sw=el("spendRet_wrap"), sr=el("swr_wrap");
-  // The retirement budget drives both modes (FIRE target, card targets, Monte
-  // Carlo funding ratio) — it must stay visible and editable in % mode too.
-  if(sw) sw.style.display="";
-  if(sr) sr.style.display = mode==="swr" ? "" : "none";
+  // v8.38: one withdrawal logic (fixed real budget), nothing to show or hide.
   recalc();
 }
 

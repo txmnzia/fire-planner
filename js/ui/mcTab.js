@@ -1,8 +1,8 @@
-import { el, fmtK } from "../util.js?v=8.37";
-import { state } from "../state.js?v=8.37";
-import { getScenarioName } from "../inputs.js?v=8.37";
-import { runMonteCarloOrdered } from "../montecarlo.js?v=8.37";
-import { COLORS, buildChart } from "./charts.js?v=8.37";
+import { el, fmtK } from "../util.js?v=8.38";
+import { state } from "../state.js?v=8.38";
+import { getScenarioName } from "../inputs.js?v=8.38";
+import { runConfidenceOrdered } from "../montecarlo.js?v=8.38";
+import { COLORS, buildChart } from "./charts.js?v=8.38";
 
 // Monte Carlo on the Results tab (v8.30, issue #21). No Run button: every
 // recalc() marks the results stale and schedules a run in a module worker
@@ -29,70 +29,87 @@ function mcConfig(){
 // result on screen belongs to the previous inputs. Never remove this call.
 export function markMcStale(){
   gen++;
-  missing = (state.lastStops||[]).map(s => !!(s && s.missing));
+  missing = (state.lastDetStops||[]).map(s => !!(s && s.missing));
   paintMc();
 }
 
 // Called at the end of recalc(): debounce, then run for the inputs on screen.
-export function scheduleMcRun(){
+// v8.38: the run also finds each scenario's stop age at the confidence level
+// (mcFindStopAge); `onRender` re-renders the Results with those ages (recalc.js
+// renderResults) when each scenario's answer lands; `maxAge` = the last stop age tried.
+let onRender = null, maxAgeRun = 75;
+export function scheduleMcRun(render, maxAge){
+  onRender = render || null; if (maxAge != null) maxAgeRun = maxAge;
   clearTimeout(timer);
   timer = setTimeout(startRun, DEBOUNCE_MS);
 }
 
+// The confidence stop age of scenario i for the inputs on screen, or null while
+// it is being worked out (then the plan's average-markets age is shown).
+export function confFor(i){
+  const x = results[i];
+  return x && x.gen === gen && x.age != null ? { age: x.age, found: x.found } : null;
+}
+
 function startRun(){
   timer = null;
-  const gl = state.lastGl, scenarios = state.lastScenarios;
-  if (!gl || !scenarios) return;
-  const myGen = gen, cfg = mcConfig();
+  const gl = state.lastGl, det = state.lastDetStops;
+  if (!gl || !det) return;
+  // search from the plan's average-markets age (never earlier: below it the plan
+  // runs out even at average returns); no search for a missing input or no age
+  const scenarios = det.map(x => x.sc);
+  const fromAges = det.map(x => (x.missing || !x.found) ? null : x.age);
+  const myGen = gen, cfg = mcConfig(), maxAge = maxAgeRun;
   const active = state.activeScIdx;
   const order = [active, ...[0,1,2,3,4].filter(i => i !== active)]
     .filter(i => scenarios[i] && !missing[i]);
-  const fireTargets = (state.lastProjs||[]).map(p => p ? p.fireTarget : 0);
-  const accept = (i, r) => {
+  const accept = (i, res) => {
     if (myGen !== gen) return false;                    // newer inputs arrived meanwhile
-    decorate(r, i, fireTargets[i]);
-    results[i] = { gen: myGen, r }; mcGl = gl; lastCfg = cfg;
-    paintMc(i);
+    const r = res.result;
+    decorate(r, i, 0);
+    results[i] = { gen: myGen, r, age: res.age, found: res.found }; mcGl = gl; lastCfg = cfg;
+    if (onRender) onRender(); else paintMc(i);
+    paintStatus();
     return true;
   };
   runGen = myGen;
   if (useWorker && typeof Worker !== 'undefined') {
     try {
       if (worker) worker.terminate();                   // latest wins: drop the older run
-      worker = new Worker(new URL("../mcWorker.js?v=8.37", import.meta.url), { type: 'module' });
+      worker = new Worker(new URL("../mcWorker.js?v=8.38", import.meta.url), { type: 'module' });
       worker.onmessage = e => {
         const m = e.data; if (m.gen !== gen) return;
         if (m.error) { console.error('Monte Carlo worker:', m.error); fallback(); return; }
         if (m.done) { runGen = -1; paintStatus(); return; }
-        accept(m.i, m.result);
+        accept(m.i, m.res);
       };
       worker.onerror = e => { if (e && e.preventDefault) e.preventDefault(); fallback(); };
-      worker.postMessage({ gen: myGen, scenarios, gl, cfg, order });
+      worker.postMessage({ gen: myGen, scenarios, gl, cfg, order, fromAges, maxAge });
       paintStatus();
       return;
     } catch (e) { console.warn('Monte Carlo: no worker, running on the page', e); useWorker = false; }
   }
-  runOnPage(myGen, scenarios, gl, cfg, order, accept);
+  runOnPage(myGen, scenarios, gl, cfg, order, fromAges, maxAge, accept);
 
   // A worker that fails (old browser without module workers, data it cannot
   // copy) switches this session to the on-page run.
   function fallback(){
     useWorker = false;
     if (worker) { worker.terminate(); worker = null; }
-    if (myGen === gen) runOnPage(myGen, scenarios, gl, cfg, order, accept);
+    if (myGen === gen) runOnPage(myGen, scenarios, gl, cfg, order, fromAges, maxAge, accept);
   }
 }
 
 // Fallback: on the page, one scenario per task so the page stays responsive
-// between scenarios. Same function, same shared paths, same results.
-function runOnPage(myGen, scenarios, gl, cfg, order, accept){
+// between scenarios. Same function, same paths (same seed), same results.
+function runOnPage(myGen, scenarios, gl, cfg, order, fromAges, maxAge, accept){
   paintStatus();
   let k = 0;
   const step = () => {
     if (myGen !== gen || k >= order.length) { if (myGen === gen) { runGen = -1; paintStatus(); } return; }
     const i = order[k++];
     try {
-      runMonteCarloOrdered(scenarios, gl, cfg, [i], (j, r) => accept(j, r));
+      runConfidenceOrdered(scenarios, gl, cfg, [i], fromAges, maxAge, (j, res) => accept(j, res));
     } catch (e) { console.error(e); const st = el('mcStatus'); if (st) st.textContent = 'Error: ' + e.message; return; }
     setTimeout(step, 0);
   };
@@ -184,10 +201,10 @@ function paintMc(arrived){
 
 function paintStatus(){
   const st = el('mcStatus'); if (!st) return;
-  const todo = [0,1,2,3,4].filter(i => state.lastScenarios && state.lastScenarios[i] && !missing[i]);
+  const todo = [0,1,2,3,4].filter(i => state.lastDetStops && state.lastDetStops[i] && !missing[i]);
   const allFresh = todo.length > 0 && todo.every(fresh);
   const cfg = lastCfg || mcConfig();
   st.textContent = allFresh ? cfg.sims.toLocaleString('en-US') + ' market histories \u00b7 up to date'
-                 : (todo.length ? 'Updating the range\u2026' : '');
+                 : (todo.length ? 'Working out the 90% stop ages\u2026' : '');
   st.classList.toggle('busy', !allFresh);
 }
