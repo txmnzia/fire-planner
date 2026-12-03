@@ -304,3 +304,19 @@ test('two-person: the contribution note comes from the projection', () => {
   assert.equal(n.untilHerAge, 65);
   assert.ok(n.contribMonthly > 0 && n.costAfterMonthly > n.costMonthly); // her retiring raises your cost
 });
+
+// v8.35: row.shortfall feeds the Monte Carlo risk figures.
+test('row.shortfall: % mode = budget − (draw + other income), never negative', () => {
+  const gl = makeGl(), p = project(makeSc(), gl);
+  for (const r of p.rows.filter(r => r.phase === 'ret'))
+    assert.equal(r.shortfall, Math.max(0, r.swrTarget - r.swrIncome) + 0);   // nothing unpaid in this household
+});
+test('row.shortfall: fixed mode is only what cannot be paid once portfolio and cash are gone', () => {
+  // the reference fixture depletes in fixed mode (infeasible 2056, see engine-development)
+  const p = project(makeSc(), makeGl({ wdMode: 'fixed' }));
+  for (const r of p.rows) {
+    if (p.infeasibleYear == null || r.yr < p.infeasibleYear) assert.ok(!(r.shortfall > 0), 'paid in full in ' + r.yr);
+  }
+  const at = p.rows.find(r => r.yr === p.infeasibleYear);
+  assert.ok(at && at.shortfall > 0, 'the first unfunded year carries a shortfall');
+});

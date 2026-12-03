@@ -2,7 +2,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  mcGeoMean, mulberry32, mcBuildPath, mcPct, runMonteCarlo, runMonteCarloOrdered,
+  mcGeoMean, mulberry32, mcBuildPath, mcPct, runMonteCarlo, runMonteCarloOrdered, mcRiskStats,
   MC_HIST_STOCK, MC_HIST_BOND,
 } from '../js/montecarlo.js';
 
@@ -69,7 +69,7 @@ test('runMonteCarlo: deterministic for a fixed seed', () => {
   const [a] = runMonteCarlo(scenarios, gl, cfg);
   const [b] = runMonteCarlo(scenarios, gl, cfg);
   assert.deepEqual(a.bands.p50, b.bands.p50);
-  assert.equal(a.successRate, b.successRate);
+  assert.equal(a.shortRate, b.shortRate); assert.equal(a.badCase, b.badCase);
 });
 
 test('runMonteCarlo: percentile bands are ordered p10 ≤ p50 ≤ p90', () => {
@@ -79,17 +79,50 @@ test('runMonteCarlo: percentile bands are ordered p10 ≤ p50 ≤ p90', () => {
     assert.ok(r.bands.p10[y] <= r.bands.p50[y] + 1e-9);
     assert.ok(r.bands.p50[y] <= r.bands.p90[y] + 1e-9);
   }
-  assert.ok(r.successRate >= 0 && r.successRate <= 1);
+  assert.ok(r.shortRate >= 0 && r.shortRate <= 1);
 });
 
-test('runMonteCarlo: SWR mode reports adequacy metrics, fixed mode does not', () => {
-  const glSwr = makeGl(), glFixed = makeGl({ wdMode: 'fixed' });
-  const cfg = { sims: 100, blockLen: 5, recenter: true, seed: 9 };
-  const [rs] = runMonteCarlo(scenarios, glSwr, cfg);
-  const [rf] = runMonteCarlo(scenarios, glFixed, cfg);
-  assert.ok(rs.fundedRate !== null && rs.typicalCoverage !== null && rs.ratioBands !== null);
-  assert.equal(rf.fundedRate, null);
-  assert.equal(rf.ratioBands, null);
+test('v8.35 risk: both modes report the same three figures, bounded and ordered', () => {
+  const cfg = { sims: 200, blockLen: 5, recenter: true, seed: 9 };
+  for (const wdMode of ['swr', 'fixed']) {
+    const [r] = runMonteCarlo(scenarios, makeGl({ wdMode }), cfg);
+    assert.ok(r.shortRate >= 0 && r.shortRate <= 1, wdMode + ' share');
+    assert.ok(r.shortPerYear >= 0 && r.shortPerYearPct >= 0 && r.shortPerYearPct <= 1, wdMode + ' per year');
+    assert.ok(r.badCase >= 0 && r.budgetYear > 0, wdMode + ' bad case');
+    // a history with a short year below 90% has a shortfall, so the worst 1 in 10
+    // can only be 0 when (almost) no history falls short
+    if (r.shortRate >= 0.1) assert.ok(r.badCase > 0, wdMode + ' bad case > 0 when ≥10% fall short');
+    for (const gone of ['successRate', 'fundedRate', 'typicalCoverage', 'ratioBands', 'endVals']) assert.equal(r[gone], undefined, gone);
+  }
+});
+
+test('v8.35 risk: a later stop age never raises the bad case (same histories)', () => {
+  const gl = makeGl(), cfg = { sims: 200, blockLen: 5, recenter: true, seed: 4 };
+  const [a, b] = runMonteCarlo([{ ...scenarios[0], retAge: 42 }, { ...scenarios[0], retAge: 50 }], gl, cfg);
+  assert.ok(b.badCase <= a.badCase + 1e-6, `stop 50 bad case ${b.badCase} vs stop 42 ${a.badCase}`);
+  assert.ok(b.shortRate <= a.shortRate + 1e-9);
+});
+
+test('mcRiskStats: hand-computed shares, per-year gap and worst 1 in 10', () => {
+  // 10 histories, 2% inflation, base year 2026. Each row: year, shortfall (nominal
+  // net €) and its budget (rowCost = spending here).
+  const gl = { inflation: 0.02, baseYear: 2026 };
+  const row = (yr, shortfall, spending) => ({ yr, shortfall, spending });
+  const H = Array.from({ length: 10 }, () => [row(2040, 0, 40000)]);
+  H[7] = [row(2040, 2000, 40000)];                       // 95% of budget: small, not a "short year"
+  H[8] = [row(2040, 8000, 40000), row(2041, 8000, 40000)]; // two years at 80%
+  H[9] = [row(2040, 40000, 40000)];                      // one year with nothing
+  const r = mcRiskStats(H, gl);
+  const d40 = Math.pow(1.02, 14), d41 = Math.pow(1.02, 15);
+  // short histories (a year below 90%): H8, H9 → 2 of 10
+  assert.equal(r.shortRate, 0.2);
+  // per short year: (8000/d40 + 8000/d41 + 40000/d40) / 3; budget share = same over budgets
+  const sum = 8000/d40 + 8000/d41 + 40000/d40, bud = 40000/d40 + 40000/d41 + 40000/d40;
+  assert.ok(Math.abs(r.shortPerYear - sum / 3) < 1e-9);
+  assert.ok(Math.abs(r.shortPerYearPct - sum / bud) < 1e-12);
+  // worst 1 in 10 = the single largest lifetime total: H9 (40000/d40 ≈ 30.3k) vs
+  // H8 (8000/d40 + 8000/d41 ≈ 11.9k) → H9; the 95% year in H7 still counts in totals
+  assert.ok(Math.abs(r.badCase - 40000/d40) < 1e-9);
 });
 
 test('two-person: MC runs on your projection and is deterministic for a fixed seed', () => {
@@ -98,7 +131,7 @@ test('two-person: MC runs on your projection and is deterministic for a fixed se
   const cfg = { sims: 200, blockLen: 5, recenter: true, seed: 42 };
   const a = runMonteCarlo(sc, gl, cfg), b = runMonteCarlo(sc, gl, cfg);
   assert.deepEqual(a, b);
-  assert.ok(a[0].fundedRate >= 0 && a[0].fundedRate <= 1);
+  assert.ok(a[0].shortRate >= 0 && a[0].shortRate <= 1);
 });
 
 test('v8.30 background run: scenario order does not change any result (one shared path set)', () => {

@@ -5,6 +5,24 @@ for each and what was rejected. The formulas themselves live in README.md; past 
 in AUDIT.md. When a decision here changes, add a new entry rather than rewriting the
 old one, so the history stays readable. No personal figures here (CLAUDE.md rule 7).
 
+## 2026-12-03 · v8.35 Risk = three figures on the shortfall, same in both modes
+
+- **Owner:** risk must show both how often you are not on budget and by how much, and
+  count how many years: one year at 85% is €15k short, ten years at 85% is €150k.
+- **One quantity, the shortfall:** net € a year is missing to pay its budget, in
+  today's money (engine `row.shortfall`).
+- **Three figures on each tile:** share of histories with a year below **90%** of
+  budget (owner's limit); the average gap in such a year (€/yr, % of budget); the
+  bad case, the total missing over the plan averaged over the worst 1 history in 10,
+  also in years of budget.
+- **Removed:** survival rate and years on budget (path-years read about twice as safe as
+  the share of histories that fall short, AUDIT 2026-12-03 R1), lifetime coverage, when
+  short you fund, worst year, end values, ≥2× / ≤½, the How sure section and the
+  histogram (closes #24).
+- *Rejected:* worst year only (ignores how many years); a plain average over all
+  histories as the only figure (a 10% chance of a ruinous gap looks like a certain small one).
+- *Not changed yet (asked, no answer):* the % mode FIRE number (AUDIT 2026-12-03 F1).
+
 ## 2026-11-26 · v8.34 Tile rows line up across scenarios
 
 - The five Results tiles share one row set: a row that applies to any tile shows on

@@ -1,4 +1,4 @@
-import { project } from "./engine.js?v=8.34";
+import { project, rowCost } from "./engine.js?v=8.35";
 
 // ── MONTE CARLO ENGINE ───────────────────────────────────────────────────────
 // Historical block-bootstrap simulation. Each simulated path is built by stitching
@@ -107,100 +107,75 @@ export function runMonteCarloOrdered(scenarios, gl, cfg, order, onResult){
   for (const i of order) if (scenarios[i]) onResult(i, mcRunScenario(scenarios[i], gl, paths, cfg));
 }
 
-// One scenario over the given paths: every metric of the two families below.
+// One scenario over the given paths (v8.35, DECISIONS 2026-12-03): the range of
+// net worth for the chart, and three risk figures built on one quantity, the
+// shortfall: net € a year falls short of its budget (row.shortfall, engine), in
+// today's money. A "short year" is one below SHORT_LIMIT of its budget.
+//   shortRate      share of histories with at least one short year
+//   shortPerYear   average shortfall in a short year, over all histories (pooled)
+//   shortPerYearPct  the same as a share of those years' budgets
+//   badCase        average lifetime shortfall of the worst 1 history in 10
+//   budgetYear     the plan's average retirement budget per year (today's €), to
+//                  express badCase in years of budget
+export const SHORT_LIMIT = 0.9;
 export function mcRunScenario(sc, gl, paths, cfg){
-  const N = paths.length, floor = cfg.floor||0;
+  const N = paths.length;
   const horizon = Math.max(1, gl.lifeExp - gl.currentAge);
   const nYears  = horizon + 1;
-  const swr = gl.wdMode === 'swr';
-  {
-    const retIdx = Math.max(0, Math.min(horizon, sc.retAge - gl.currentAge));
-    const nRetYears = Math.max(1, nYears - retIdx);
-    const byYear = Array.from({length:nYears}, () => new Float64Array(N));      // net worth bands
-    const byRatio = swr ? Array.from({length:nRetYears}, () => new Float64Array(N)) : null; // funding-ratio bands
-    const endVals = new Float64Array(N);
-    const coverage = swr ? new Float64Array(N) : null;   // per-path average funding ratio
-    const worstYr  = swr ? new Float64Array(N) : null;   // per-path leanest single-year ratio
-    let successes=0, largeEnd=0, smallEnd=0;
-    let shortfallYearSum=0, fundedYearSum=0, condShortSum=0, condShortCount=0;   // SWR income-adequacy
-    for (let p=0;p<N;p++){
-      const proj = project(sc, gl, { returnSeq: paths[p] });
-      const vals = proj.values, rows = proj.rows;
-      const realFire = vals[retIdx] / Math.pow(1+gl.inflation, retIdx);
-      let survived = true, shortYears = 0, covNum = 0, covDen = 0, ratioCount = 0, minRatio = Infinity;
-      for (let y=0;y<nYears;y++){
-        const v = vals[y]!=null ? vals[y] : 0;
-        byYear[y][p] = v;
-        if (y>=retIdx && v<=floor) survived = false;
-        if (swr && y>=retIdx && rows[y]){
-          // funding ratio = portfolio income (SWR draw + pensions + partner salary) ÷ full annual budget
-          const tgt = rows[y].swrTarget, inc = rows[y].swrIncome;
-          const ratio = tgt>0 ? inc/tgt : 1;
-          byRatio[y-retIdx][p] = ratio;
-          ratioCount++;
-          // lifetime coverage: budget-capped and deflated, so surplus years can't
-          // inflate the score and every retirement year weighs equally in real terms
-          const defl = Math.pow(1+gl.inflation, y);
-          covNum += Math.min(inc, tgt)/defl; covDen += tgt/defl;
-          if (ratio < minRatio) minRatio = ratio;
-          if (tgt>0 && inc<tgt){ shortYears++; condShortSum += ratio; condShortCount++; }
-        }
-      }
-      // values[] are start-of-year: also check the final end-of-year state and
-      // accumulation-phase feasibility so last-year depletion isn't missed.
-      if (proj.finalNetWorth<=floor || proj.infeasibleYear!=null) survived = false;
-      const realEnd = (proj.finalNetWorth!=null?proj.finalNetWorth:0) / Math.pow(1+gl.inflation, nYears-1);
-      endVals[p] = realEnd;
-      if (survived) successes++;
-      if (realFire>0){ if (realEnd>=2*realFire) largeEnd++; if (realEnd<=0.5*realFire) smallEnd++; }
-      if (swr){
-        shortfallYearSum += shortYears;
-        fundedYearSum += (nRetYears - shortYears);
-        coverage[p] = covDen>0 ? covNum/covDen : 1;   // share of lifetime budget funded (≤ 1)
-        worstYr[p]  = ratioCount>0 ? minRatio : 1;
-      }
-    }
-    const bands = {p10:[],p25:[],p50:[],p75:[],p90:[]};
-    for (let y=0;y<nYears;y++){
-      const arr = Array.from(byYear[y]).sort((a,b)=>a-b);
-      bands.p10.push(mcPct(arr,0.10)); bands.p25.push(mcPct(arr,0.25));
-      bands.p50.push(mcPct(arr,0.50)); bands.p75.push(mcPct(arr,0.75));
-      bands.p90.push(mcPct(arr,0.90));
-    }
-    let ratioBands=null, coverageSorted=null, worstSorted=null;
-    if (swr){
-      ratioBands = {p10:[],p25:[],p50:[],p75:[],p90:[]};
-      for (let ry=0;ry<nRetYears;ry++){
-        const arr = Array.from(byRatio[ry]).sort((a,b)=>a-b);
-        ratioBands.p10.push(mcPct(arr,0.10)); ratioBands.p25.push(mcPct(arr,0.25));
-        ratioBands.p50.push(mcPct(arr,0.50)); ratioBands.p75.push(mcPct(arr,0.75));
-        ratioBands.p90.push(mcPct(arr,0.90));
-      }
-      coverageSorted = Array.from(coverage).sort((a,b)=>a-b);
-      worstSorted    = Array.from(worstYr).sort((a,b)=>a-b);
-    }
-    const endSorted = Array.from(endVals).sort((a,b)=>a-b);
-    return {
-      retYear: gl.baseYear+retIdx, retIdx,
-      successRate: successes/N,
-      // SWR income adequacy. Funded-share (income ≥ budget) is used over a
-      // "≥1 short year" frequency, which saturates near 100% over a long horizon.
-      // Depth: typicalCoverage is each sim's budget-capped, deflated lifetime
-      // coverage (Σ min(income,budget) ÷ Σ budget) — an uncapped average would be
-      // dominated by late-life surplus years, since unspent gains compound.
-      fundedRate:    swr ? fundedYearSum/(N*nRetYears) : null,
-      yearsBelowAvg: swr ? shortfallYearSum/N : null,
-      retYearsTotal: swr ? nRetYears : null,
-      typicalCoverage: swr ? mcPct(coverageSorted,0.5) : null,
-      condShortDepth:  swr ? (condShortCount>0 ? condShortSum/condShortCount : 1) : null,
-      worstYearP10:    swr ? mcPct(worstSorted,0.10) : null,
-      coverageDist:    swr ? coverageSorted : null,
-      ratioBands,
-      ratioYears: swr ? Array.from({length:nRetYears},(_,k)=> gl.baseYear+retIdx+k) : null,
-      largeEndPct: largeEnd/N, smallEndPct: smallEnd/N,
-      medianEnd: mcPct(endSorted,0.5), p10End: mcPct(endSorted,0.10), p90End: mcPct(endSorted,0.90),
-      endVals: endSorted, bands,
-      years: Array.from({length:nYears}, (_,y)=> gl.baseYear+y),
-    };
+  const retIdx = Math.max(0, Math.min(horizon, sc.retAge - gl.currentAge));
+  const defl = yr => Math.pow(1 + gl.inflation, yr - gl.baseYear);
+  const byYear = Array.from({length:nYears}, () => new Float64Array(N));   // net worth bands
+  const histories = new Array(N);
+  for (let p=0;p<N;p++){
+    const proj = project(sc, gl, { returnSeq: paths[p] });
+    for (let y=0;y<nYears;y++) byYear[y][p] = proj.values[y]!=null ? proj.values[y] : 0;
+    histories[p] = proj.rows;
   }
+  const bands = {p10:[],p25:[],p50:[],p75:[],p90:[]};
+  for (let y=0;y<nYears;y++){
+    const arr = Array.from(byYear[y]).sort((a,b)=>a-b);
+    bands.p10.push(mcPct(arr,0.10)); bands.p25.push(mcPct(arr,0.25));
+    bands.p50.push(mcPct(arr,0.50)); bands.p75.push(mcPct(arr,0.75));
+    bands.p90.push(mcPct(arr,0.90));
+  }
+  const risk = mcRiskStats(histories, gl);
+  // the plan's own retirement budget, today's €, per year
+  const det = project(sc, gl);
+  let bs = 0, bn = 0;
+  det.rows.forEach(row => { if (row.phase === 'ret') { bs += rowCost(row) / defl(row.yr); bn++; } });
+  return {
+    retYear: gl.baseYear+retIdx, retIdx,
+    ...risk,
+    budgetYear: bn ? bs / bn : 0,
+    bands,
+    years: Array.from({length:nYears}, (_,y)=> gl.baseYear+y),
+  };
+}
+
+// The three risk figures from each history's projection rows (pure, testable by
+// hand). Every row's shortfall and budget are deflated to today's money.
+export function mcRiskStats(histories, gl){
+  const N = histories.length;
+  const defl = yr => Math.pow(1 + gl.inflation, yr - gl.baseYear);
+  const total = new Float64Array(N);
+  let shortHist = 0, shortYears = 0, shortSum = 0, shortBudSum = 0;
+  histories.forEach((rows, p) => {
+    let tot = 0, anyShort = false;
+    for (const row of rows){
+      const sf = row.shortfall || 0; if (sf <= 0) continue;
+      const d = defl(row.yr), bud = rowCost(row);
+      tot += sf / d;
+      if (sf > (1 - SHORT_LIMIT) * bud) { anyShort = true; shortYears++; shortSum += sf / d; shortBudSum += bud / d; }
+    }
+    total[p] = tot; if (anyShort) shortHist++;
+  });
+  // worst 1 in 10: the mean of the largest ceil(N/10) lifetime shortfalls
+  const sorted = Array.from(total).sort((a,b)=>b-a), k = Math.max(1, Math.ceil(N/10));
+  let tail = 0; for (let i=0;i<k;i++) tail += sorted[i];
+  return {
+    shortRate: N ? shortHist / N : 0,
+    shortPerYear: shortYears ? shortSum / shortYears : 0,
+    shortPerYearPct: shortBudSum > 0 ? shortSum / shortBudSum : 0,
+    badCase: tail / k,
+  };
 }

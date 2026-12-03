@@ -101,11 +101,11 @@ test('every tab uses the automatic stop ages (recalc and Monte Carlo)', () => {
 test('v8.30 (#21): Monte Carlo lives on Results, runs by itself, settings in Assumptions', () => {
   assert.equal(count('tab-panel-montecarlo'), 0, 'no Monte Carlo tab');
   assert.ok(!/data-tab="montecarlo"/.test(html));
-  for (const id of ['mcRunBtn', 'mcRecenter', 'mcCards', 'mcRisk', 'mcFanChart', 'mcModeNote']) assert.equal(count(id), 0, id + ' removed');
-  // v8.31: the distribution is a tile inside How sure
-  const sure = html.slice(html.indexOf('id="mcSure"'), html.indexOf('Revenue &amp; Costs'));
-  assert.ok(sure.includes('id="mcHistChart"'), 'histogram inside How sure');
-  for (const id of ['mcStatus', 'mcSure', 'mcTiles', 'mcHistTile', 'mcHistChart', 'mcSureInfo', 'legBands'])
+  for (const id of ['mcRunBtn', 'mcRecenter', 'mcCards', 'mcRisk', 'mcFanChart', 'mcModeNote', 'mcSure', 'mcTiles', 'mcHistChart']) assert.equal(count(id), 0, id + ' removed');
+  // v8.35: the risk is three rows on each tile
+  const mcSrc = read('js/ui/mcTab.js');
+  for (const k of ['Falls below 90%', 'Gap in such a year', 'Bad case (1 in 10)']) assert.ok(mcSrc.includes("'" + k + "'"), k);
+  for (const id of ['mcStatus', 'legBands'])
     assert.equal(count(id), 1, id);
   // settings sit in the Assumptions tile and rerun through recalc
   const assump = html.slice(html.indexOf('id="tile-assump-body"'), html.indexOf('class="assump-foot"'));

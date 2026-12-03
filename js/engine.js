@@ -1,5 +1,5 @@
-import { healthPresetMonthly } from "./health.js?v=8.34";
-import { accrualGrossMonthly, pensionNet } from "./pensions.js?v=8.34";
+import { healthPresetMonthly } from "./health.js?v=8.35";
+import { accrualGrossMonthly, pensionNet } from "./pensions.js?v=8.35";
 // ── MATH ───────────────────────────────────────────────────────────────────
 export function portReturnAt(gl, age, retAge) {
   const sNow=gl.stockAlloc, sRet=1-gl.bondAllocRet;
@@ -939,7 +939,8 @@ export function project(sc, gl, opts) {
           // Deficit larger than the portfolio: sell it all, the rest comes from cash
           // instead of being silently written off. Cash empty too: underfunded.
           cashVal -= need - pag*nf; gross = pag; portEnd = 0;
-          if (cashVal < 0) { if (infeasibleYear===null) infeasibleYear = yr; cashVal = 0; }
+          // v8.35: what could not be paid at all (net €, nominal), for the risk metrics
+          if (cashVal < 0) { if (infeasibleYear===null) infeasibleYear = yr; row.shortfall = Math.round(-cashVal); cashVal = 0; }
         }
         costBasis = Math.max(0, costBasis*(1-(pag>0 ? Math.min(1, gross/pag) : 0)));
         row.taxPaid = Math.round(gross*g*rate);
@@ -1016,8 +1017,13 @@ export function project(sc, gl, opts) {
       } else {
         cashVal=cashVal-(gross-portAfterGrowth);
         portfolio=0;
-        if (cashVal<0) { if (infeasibleYear===null) infeasibleYear=yr; cashVal=0; }
+        // v8.35: the unpaid part of the need (gross → net €), for the risk metrics
+        if (cashVal<0) { if (infeasibleYear===null) infeasibleYear=yr; row.shortfall=Math.round(-cashVal*netFrac); cashVal=0; }
       }
+      // v8.35 (risk metrics, DECISIONS 2026-12-03): net € the year falls short of
+      // its budget. % mode: the draw + other income below the budget, plus anything
+      // unpaid; fixed mode: only what could not be paid once portfolio and cash ran out.
+      if (gl.wdMode==="swr") row.shortfall = Math.max(0, (row.swrTarget||0) - (row.swrIncome||0)) + (row.shortfall||0);
       const fractionSold=portAfterGrowth>0?Math.min(1,gross/portAfterGrowth):0;
       costBasis=Math.max(0,costBasis*(1-fractionSold));
       if (surplus>0) { portfolio+=surplus; costBasis+=surplus; }

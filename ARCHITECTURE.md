@@ -73,7 +73,7 @@ js/
     mcTab.js            Monte Carlo on the Results tab (v8.30): background runs
                         (markMcStale → scheduleMcRun → worker, latest wins, results
                         keyed by input generation), mcBandsFor (chart range),
-                        mcHeadlineHTML (tile line), How sure tiles
+                        mcHeadlineHTML (the three risk rows on each tile)
                         and the distribution tile (histogram).
     explanation.js      Explanation tab: scenario-tailored story — lede + stat tiles,
                         visual phase timeline, per-phase chapter cards (today's-€

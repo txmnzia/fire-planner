@@ -654,7 +654,7 @@ Results tile rows (v8.33: the owner's choice of FIRE metrics; each row once):
 | Progress today | today's holdings ÷ FIRE number deflated to today's money (`fireTarget / (1+inflation)^(stop age − age)`); fixed mode counts cash, % mode leaves it out, as the verdict does | `computeCardMetrics().progressNow` |
 | ⚠ Underfunded | savings exhausted before the stop (only then) | `computeCardMetrics().infeasibleYear` |
 | Money lasts | "runs out at {age}", only when it does not reach life expectancy | `computeCardMetrics().depletionYear` |
-| Chance it lasts / Years on budget | Monte Carlo headline | `mcHeadlineHTML()` |
+| Falls below 90% · Gap in such a year · Bad case (1 in 10) | Monte Carlo risk rows | `mcRiskStats()` via `mcHeadlineHTML()` |
 
 Since v8.34 the five tiles share one row set: a row shown on any tile is shown on
 all ("—" where it does not apply), each row is one line, and a sub-line ("w/ pensions",
@@ -1286,50 +1286,35 @@ dimmed with *Updating the range…*. If the browser cannot start a module worker
 the same code runs on the page, one scenario at a time. Runs are reproducible
 (seeded RNG): identical inputs give identical results.
 
-### Metrics reported
+### Risk figures (v8.35)
 
-The metrics shown depend on the withdrawal mode, because the two modes fail in completely different ways.
+Both withdrawal modes report the same three figures, all built on one quantity, the
+**shortfall**: the net € a year is missing to pay its budget (`row.shortfall`, engine).
+In % of portfolio mode it is the draw + pensions + partner income below the year's
+budget (`swrTarget − swrIncome`), plus anything that cannot be paid at all; in fixed
+amount mode it is what cannot be paid once portfolio and cash have run out. Each year's
+shortfall is deflated to today's money. A **short year** is one below **90%** of its
+budget (`SHORT_LIMIT`).
 
-#### Fixed-Amount mode — depletion risk
+| Figure (tile row) | Definition |
+|---|---|
+| **Falls below 90%** | share of histories with at least one short year |
+| **Gap in such a year** | average shortfall over all short years of all histories (€/yr, today's €), and as a share of those years' budgets |
+| **Bad case (1 in 10)** | each history's total shortfall over the whole plan, averaged over the worst 10% of histories; also in years of the plan's average retirement budget (today's €). Green under 0.5 y, amber under 2 y, red above |
 
-Withdrawals are a fixed real amount, so the portfolio *can* run out. The headline is a true **survival rate**.
+Why these: the first says how often, the second how deep, the third how much in total
+in a bad case, counting depth and duration (ten years at 85% weigh ten times one year
+at 85%). A 95% year adds little to the total and does not count as a short year. The
+earlier metrics (survival rate, years on budget, lifetime coverage, worst year, end
+values, the histogram) were removed in v8.35 (DECISIONS 2026-12-03): "years on budget"
+counted path-years and read about twice as safe as the share of histories that fall short.
 
-| Metric | Definition |
-|--------|------------|
-| **Chance it lasts** (tile and grid headline) | % of paths where net worth never hits zero before life expectancy. |
-| **Typical end value** | Median **real** ending net worth across all paths (10th-percentile shown alongside). |
-| **Ends ≥ 2× stop value** | % of paths whose **real** ending net worth is **≥ 2×** that path's inflation-adjusted value at retirement. |
-| **Ends ≤ ½ stop value** | % of paths whose **real** ending net worth is **≤ ½** that path's value at retirement. |
+#### Where it shows (Results tab)
 
-#### SWR mode — budget-adequacy risk
+- **Portfolio Projection** — the solid line stays the deterministic plan (your own return assumptions, the same numbers as the tiles and the year-by-year table). Around it, the active scenario's Monte Carlo range of the same net-worth series: 25–75th percentile (darker) and 10–90th (light). The top of the light band is capped at 110% of the highest of the plan, the target and the 75th percentile so lucky late-life histories don't flatten the plan; the tooltip shows the exact ranges.
+- **Scenario tiles** — the three risk rows under the plan rows, dimmed while they update.
 
-A % withdrawal can never fully deplete the portfolio (survival is ~100% by construction), so the question is not *"does it survive?"* but *"does it keep paying my budget — and if not, by how much does it fall short?"* Everything keys off the **funding ratio** computed each retirement year:
-
-```
-funding ratio = available income (full SWR draw net of tax + pensions + partner salary)
-              ÷ full annual budget (retirement spending + child costs + mortgage − rent saved)
-```
-
-A one-time property purchase lump is excluded from the budget. Then:
-
-| Metric | Captures | Definition |
-|--------|----------|------------|
-| **Years on budget** (tile and grid headline) | frequency | Share of all retirement years (across all paths) where income ≥ budget. Used instead of a "≥ 1 short year" frequency, which saturates near 100% over a multi-decade retirement. |
-| **Years under budget** | frequency | Average number of retirement years per simulation where income < budget, shown as `X / Y` of total retirement years. |
-| **Lifetime budget funded** | depth | Median across sims of each sim's `Σ min(income, budget) ÷ Σ budget` over all retirement years (real terms). **Capped at 100% per year** — surplus years can't inflate it. An uncapped average would be dominated by late-life snowball years (unspent surpluses compound), producing absurd headline figures (500%+) that say nothing about adequacy. |
-| **When short, you fund** | depth | Average funding ratio across only the years that fall short — "when you miss, you typically cover this much of budget." |
-| **Worst year (1-in-10)** | tail depth | 10th-percentile of each path's leanest single-year funding ratio — the bad-case worst year. |
-
-These deliberately separate **how often** you fall short from **how far**: a plan can average comfortably above 100% yet still dip below budget in early-retirement years, which the worst-year and years-under-budget figures expose.
-
-#### Where it shows (Results tab, v8.30)
-
-- **Portfolio Projection** — the solid line stays the deterministic plan (your own return assumptions, the same numbers as the tiles and the year-by-year table). Around it, the active scenario's Monte Carlo range of the same net-worth series: 25–75th percentile (darker) and 10–90th (light). The top of the light band is capped at 110% of the highest of the plan, the target and the 75th percentile so lucky late-life histories don't flatten the plan; the tooltip shows the exact ranges. The MC median is not drawn (it would disagree slightly with the table below).
-- **Scenario tiles** — one headline per scenario: *Chance it lasts to {life expectancy}* (Fixed) or *Years on budget* (SWR), green ≥ 90%, amber 75–90%, red < 75%.
-- **How sure** — the four metric tiles above for the active scenario, plus the distribution tile below.
-- **Distribution tile** (inside How sure, v8.31) — Fixed: real ending net worth per history (the lowest bucket in red); SWR: each history's lifetime budget coverage, coloured green / amber / red around the 100% line. The (i) next to *How sure* explains what the numbers mean in the current mode. The SWR budget-coverage fan chart was removed in v8.31 as redundant with the range on the projection chart and the tiles.
-
-Up to the stop age the MC median follows the plan line closely (recentering); after it the range opens up fast, because withdrawals turn bad early-retirement years into lasting damage (sequence-of-returns risk). That is why the chance it lasts can be well below 100% at the stop age the deterministic plan calls funded (confidence-based stop ages: issue #22).
+Up to the stop age the MC median follows the plan line closely (recentering); after it the range opens up fast, because withdrawals turn bad early-retirement years into lasting damage (sequence-of-returns risk). That is why histories fall short at the stop age the deterministic plan calls funded (confidence-based stop ages: issue #22).
 
 ### Engine integration
 
@@ -1343,7 +1328,7 @@ Monte Carlo reuses the exact same `project()` cash-flow engine as the other tabs
 
 1. **All returns are nominal** (before inflation). Real returns = nominal − inflation.
 2. **Inflation is constant** at the rate you specify, compounding annually.
-3. **The first three tabs are deterministic** — they use constant average returns (no sequence-of-returns risk). For probabilistic sequence-risk analysis, see the shaded range and the *How sure* tiles on Results (see the [Monte Carlo Simulation](#monte-carlo-simulation) section).
+3. **The first three tabs are deterministic** — they use constant average returns (no sequence-of-returns risk). For probabilistic sequence-risk analysis, see the shaded range and the risk rows on the Results tiles (see the [Monte Carlo Simulation](#monte-carlo-simulation) section).
 4. **Capital gains tax** is applied only on the gain fraction of each withdrawal. It does not model income tax on salary or pension.
 5. **Partner pension** is assumed to start at a fixed age and grow with inflation like the state pension.
 6. **The mortgage rate is fixed** for the entire term — no variable rate modeling.

@@ -1,9 +1,9 @@
-import { el, eur } from "../util.js?v=8.34";
-import { state } from "../state.js?v=8.34";
-import { getScenarioName } from "../inputs.js?v=8.34";
-import { portReturnAt, yearOneBudget, yearOnePermBudget, project, pensionMonthlyAt, pensionList, taxRateAt, scGl, rowCost, priceAtBuy } from "../engine.js?v=8.34";
-import { computeCardMetrics } from "./cards.js?v=8.34";
-import { FLOW_COLORS } from "./charts.js?v=8.34";
+import { el, eur } from "../util.js?v=8.35";
+import { state } from "../state.js?v=8.35";
+import { getScenarioName } from "../inputs.js?v=8.35";
+import { portReturnAt, yearOneBudget, yearOnePermBudget, project, pensionMonthlyAt, pensionList, taxRateAt, scGl, rowCost, priceAtBuy } from "../engine.js?v=8.35";
+import { computeCardMetrics } from "./cards.js?v=8.35";
+import { FLOW_COLORS } from "./charts.js?v=8.35";
 
 // ── EXPLANATION TAB ──────────────────────────────────────────────────────────
 // "Your plan, explained": turns the selected scenario's projection into a
@@ -492,7 +492,7 @@ export function renderExplanation(projs, gl, scenarios) {
       (shortfall > 0 ? row("You'd have to trim", eur(shortfall) + "/mo that year", "err") : "") +
       row("Steady floor (pensions/partner)", eur(floor) + "/mo" + (floor === 0 ? ' <span class="tgt">none in year one</span>' : "")) +
       "</div>" +
-      "<p>Same average return, different order, very different retirement: with a % draw a crash right after you stop earning shrinks your paycheck exactly when there's no salary to fall back on. The bigger the steady floor, the less it bites. The <strong>Monte Carlo</strong> tab replays real historical sequences against this exact plan to show how often lean years happen.</p>"));
+      "<p>Same average return, different order, very different retirement: with a % draw a crash right after you stop earning shrinks your paycheck exactly when there's no salary to fall back on. The bigger the steady floor, the less it bites. The risk rows on the Results tiles replay real historical sequences against this exact plan: how often a year falls below 90% of budget, by how much, and how much is missing in a bad case.</p>"));
   } else {
     const wdRate = m.portRet > 0 ? ((rows[retIdx] || {}).withdrawal || 0) / m.portRet * 100 : 0;
     concepts.push(concept("Sequence-of-returns risk", "", "why the first retirement years matter most",
@@ -501,7 +501,7 @@ export function renderExplanation(projs, gl, scenarios) {
       row("Your retirement length", (gl.lifeExp - retAge) + " years") +
       (m.depletionYear ? row("Average-path outcome", "runs out " + m.depletionYear, "err") : row("Average-path outcome", "lasts to " + gl.lifeExp + "+", "ok")) +
       "</div>" +
-      "<p>Same average return, different order, very different retirement: withdrawing a fixed budget through a crash in the first decade locks in losses the portfolio may never recover from. This page shows the smooth average path; the <strong>Monte Carlo</strong> tab replays real historical sequences against this exact plan to show how often it survives them.</p>"));
+      "<p>Same average return, different order, very different retirement: withdrawing a fixed budget through a crash in the first decade locks in losses the portfolio may never recover from. This page shows the smooth average path; the risk rows on the Results tiles replay real historical sequences against this exact plan: how often the money runs short, by how much, and how much is missing in a bad case.</p>"));
   }
 
   // inflation / today's € vs future € — the same lifestyle at three dates
@@ -526,7 +526,7 @@ export function renderExplanation(projs, gl, scenarios) {
 
   // average path vs Monte Carlo
   concepts.push(concept("One smooth path vs real markets", "", "what this page hides, and where to see it",
-    "<p>Everything here assumes returns arrive smoothly at their long-run average (" + pct(gl.stockRet) + " stocks / " + pct(gl.bondRet) + " bonds, blended along your glide path). Real markets deliver that average in lurches. The <strong>Monte Carlo</strong> tab takes this exact plan — same engine, same numbers — and replays it through hundreds of resampled historical return sequences. Treat this page as the map, Monte Carlo as the weather forecast.</p>"));
+    "<p>Everything here assumes returns arrive smoothly at their long-run average (" + pct(gl.stockRet) + " stocks / " + pct(gl.bondRet) + " bonds, blended along your glide path). Real markets deliver that average in lurches. The <strong>shaded range and risk rows</strong> on Results take this exact plan — same engine, same numbers — and replays it through hundreds of resampled historical return sequences. Treat this page as the map, Monte Carlo as the weather forecast.</p>"));
 
   // ── with your partner: your FIRE and how her share works (v8.8) ──
   let twoHtml = "";
@@ -543,7 +543,7 @@ export function renderExplanation(projs, gl, scenarios) {
 
   const conceptsHtml = '<div class="expl-sect-hd">The jargon, in your numbers</div><div class="expl-concepts">' + concepts.join("") + "</div>";
 
-  const foot = '<p class="expl-foot">Figures for future years are in that year’s euros unless tagged &ldquo;today’s €&rdquo; (the tag divides out your ' + pct(gl.inflation) + '/yr inflation assumption). Everything here is the single deterministic average-return path for the selected scenario; for the range of outcomes, see the Monte Carlo tab. Not financial advice.</p>';
+  const foot = '<p class="expl-foot">Figures for future years are in that year’s euros unless tagged &ldquo;today’s €&rdquo; (the tag divides out your ' + pct(gl.inflation) + '/yr inflation assumption). Everything here is the single deterministic average-return path for the selected scenario; for the range of outcomes, see the risk rows on Results. Not financial advice.</p>';
 
   host.innerHTML =
     '<div class="expl-chips" role="group" aria-label="Choose a scenario">' + chips + "</div>" +

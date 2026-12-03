@@ -68,7 +68,7 @@ may be undefined — a top-level call breaks the whole app at load with a confus
    `downloadCSV` to re-render without recomputing).
 5. `markMcStale()` — BEFORE anything draws: MC results on screen were computed for
    the previous inputs (AUDIT.md T5); bumps the input generation so the range, tile
-   lines and How sure tiles paint dimmed ("Updating the range…"). Never
+   risk rows paint dimmed ("Updating the range…"). Never
    remove this call.
 6. `buildChart(projs, gl, mcBandsFor(active))`, `buildFlowChart(projs, gl)`,
    `renderTable(projs, gl)`, `updateLabels()`, `renderSummaryTiles(projs, gl, scenarios, stops)`.

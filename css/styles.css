@@ -715,26 +715,15 @@ input[type="range"]::-moz-range-thumb{width:13px;height:13px;border-radius:50%;b
 .csv-dl-btn{width:26px;height:26px;border-radius:6px;border:1px solid var(--bdr);background:var(--dim);color:var(--sec);cursor:pointer;display:flex;align-items:center;justify-content:center;font-size:13px;flex-shrink:0;transition:border-color .15s,color .15s;}
 .csv-dl-btn:hover{border-color:var(--sec);color:var(--text);}
 
-/* ── MONTE CARLO ON RESULTS (v8.30, #21) ── */
+/* ── MONTE CARLO ON RESULTS (v8.30, #21; risk rows v8.35) ── */
+.mc-risk-rows{display:flex;flex-direction:column;gap:3px;margin-top:4px;padding-top:5px;border-top:1px solid var(--bdrs);transition:opacity .2s;}
+.mc-risk-rows.stale{opacity:.4;}
+.v.mc-ok{color:var(--ok);} .v.mc-mid{color:var(--s2c);} .v.mc-err{color:var(--err);}
 .mc-status{font-size:10.5px;font-family:'DM Mono',monospace;color:var(--sec);border:1px solid var(--bdr);border-radius:20px;padding:2px 9px;white-space:nowrap;}
 .mc-status:empty{display:none;}
 .mc-status.busy{color:var(--s2c);border-color:rgba(251,191,36,.35);}
 .leg-band{width:14px;height:8px;border-radius:2px;background:var(--bc,var(--s1c));}
 .leg-band.in{opacity:.45;} .leg-band.out{opacity:.2;margin-left:6px;}
-.mc-sure{display:flex;flex-direction:column;gap:8px;transition:opacity .2s;}
-.mc-sure-hd{display:flex;align-items:baseline;gap:8px;font-size:13px;font-weight:600;color:var(--text);}
-.mc-sure-hd .note{font-size:11px;font-weight:400;color:var(--muted);}
-.mc-sure.stale,.mc-line.stale{opacity:.4;transition:opacity .2s;}
-.mc-tiles{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;}
-.mc-tile{background:var(--card);border:1px solid var(--bdr);border-radius:var(--r);padding:12px 14px;}
-.mc-tile-lbl{font-size:10px;color:var(--muted);letter-spacing:.3px;text-transform:uppercase;margin-bottom:6px;display:flex;align-items:center;gap:5px;}
-.mc-tile-val{font-family:'DM Mono',monospace;font-size:20px;font-weight:500;color:var(--text);}
-.mc-tile-val.muted{color:var(--muted);font-size:14px;}
-.mc-tile-note{font-size:10px;color:var(--muted);margin-top:4px;}
-.mc-empty{grid-column:1/-1;text-align:center;color:var(--muted);font-size:12px;padding:18px 12px;background:var(--card);border:1px solid var(--bdrs);border-radius:var(--r);}
-.mc-hist{display:flex;flex-direction:column;}
-.mc-hist[hidden]{display:none;}
-.mc-sure-hd .info-btn{align-self:center;}
 .expl-mc{margin-top:18px;max-width:960px;font-size:12.5px;line-height:1.6;color:var(--sec);background:var(--card);border:1px solid var(--bdrs);border-radius:var(--r);padding:14px 16px;}
 .expl-mc h3{font-size:13px;color:var(--text);margin:0 0 6px;}
 .expl-mc p{margin:0 0 8px;} .expl-mc p:last-child{margin:0;}
@@ -958,8 +947,6 @@ input[type="range"]::-moz-range-thumb{width:13px;height:13px;border-radius:50%;b
   .sc-chip{width:34px;height:34px;font-size:12px;}
 
   /* ── MONTE CARLO (Results) ── */
-  /* Metric tiles: 2×2 grid instead of one thin row */
-  .mc-tiles{grid-template-columns:1fr 1fr;}
 
   /* ── EXPLANATION ── */
   .expl-stats{grid-template-columns:1fr 1fr;}

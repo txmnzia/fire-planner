@@ -1,7 +1,7 @@
-import { el } from "../util.js?v=8.34";
-import { state } from "../state.js?v=8.34";
-import { recalc } from "../recalc.js?v=8.34";
-import { buildYpick, fmtMoney, cleanMoney } from "./situation.js?v=8.34";
+import { el } from "../util.js?v=8.35";
+import { state } from "../state.js?v=8.35";
+import { recalc } from "../recalc.js?v=8.35";
+import { buildYpick, fmtMoney, cleanMoney } from "./situation.js?v=8.35";
 
 // ── NET WORTH HISTORY (plan vs actual) ───────────────────────────────────────
 // Compact datapoint rows shared with the windfalls list: one discreet line per

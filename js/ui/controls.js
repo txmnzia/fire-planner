@@ -1,12 +1,12 @@
-import { activePlan } from "./planLine.js?v=8.34";
-import { el, numVal } from "../util.js?v=8.34";
-import { state, features } from "../state.js?v=8.34";
-import { getScenarioName } from "../inputs.js?v=8.34";
-import { recalc } from "../recalc.js?v=8.34";
-import { FIRE_LINE, buildChart, buildFlowChart, resizeResultsCharts } from "./charts.js?v=8.34";
-import { renderTable } from "./table.js?v=8.34";
-import { renderSummaryTiles } from "./cards.js?v=8.34";
-import { resizeMcCharts, mcBandsFor, paintMcActive } from "./mcTab.js?v=8.34";
+import { activePlan } from "./planLine.js?v=8.35";
+import { el, numVal } from "../util.js?v=8.35";
+import { state, features } from "../state.js?v=8.35";
+import { getScenarioName } from "../inputs.js?v=8.35";
+import { recalc } from "../recalc.js?v=8.35";
+import { FIRE_LINE, buildChart, buildFlowChart, resizeResultsCharts } from "./charts.js?v=8.35";
+import { renderTable } from "./table.js?v=8.35";
+import { renderSummaryTiles } from "./cards.js?v=8.35";
+import { mcBandsFor } from "./mcTab.js?v=8.35";
 
 // ── TAB SWITCHING ──────────────────────────────────────────────────────────
 export function switchTab(name) {
@@ -17,7 +17,7 @@ export function switchTab(name) {
     b.setAttribute("aria-selected", a);
   });
   document.querySelectorAll(".tab-panel").forEach(p => p.classList.toggle("active", p.id==="tab-panel-"+name));
-  if (name==="results") setTimeout(() => { resizeResultsCharts(); resizeMcCharts(); }, 50);
+  if (name==="results") setTimeout(resizeResultsCharts, 50);
 }
 
 // ── FEATURE TOGGLES ────────────────────────────────────────────────────────
@@ -116,7 +116,6 @@ export function setActiveScenario(idx) {
   if (state.lastProjs && state.lastGl && state.lastScenarios) {
     renderSummaryTiles(state.lastProjs, state.lastGl, state.lastScenarios, state.lastStops);
     buildChart(state.lastProjs, state.lastGl, mcBandsFor(idx));
-    paintMcActive();
     buildFlowChart(state.lastProjs, state.lastGl);
     renderTable(state.lastProjs, state.lastGl);
     // keep the summary-tile carousel in sync so the whole Results view matches

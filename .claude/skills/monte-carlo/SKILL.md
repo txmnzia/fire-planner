@@ -85,47 +85,28 @@ nothing changed. Tests rely on explicit seeds for determinism. Never fall back t
   `project()` changes MC automatically, and a parallel MC simulation would drift.
   Inflation stays deterministic (the user's input) by design in this version.
 
-## The two metric families — exact definitions (do not "simplify")
+## The risk figures (v8.35) — exact definitions
 
-`runMonteCarlo(scenarios, gl, cfg)` (cfg: `sims`, `blockLen`, `recenter`, optional
-`floor` and `seed`) branches on `gl.wdMode`. The two modes fail in different ways, so
-they get different metrics (I3). A metric that looks redundant here usually replaced a
-broken one — check before removing.
+The two mode-specific metric families (survival rate; fundedRate, typicalCoverage,
+condShortDepth, worstYearP10, end values, histogram) were **removed** in v8.35
+(DECISIONS 2026-12-03, AUDIT 2026-12-03 R1–R4). Both modes now report the same three
+figures from `mcRiskStats(histories, gl)` (pure, hand-tested), on one quantity:
+`row.shortfall` from the engine — net € a year is missing to pay its budget (% mode:
+`max(0, swrTarget − swrIncome)` + unpaid; fixed: unpaid once portfolio and cash are
+gone, incl. working years), deflated to today's money.
 
-**Fixed mode — true depletion risk.** `successRate` counts a path as failed if ANY of:
-a start-of-year `values[y] <= floor` for `y >= retIdx`, **or** `finalNetWorth <= floor`
-(because `values[]` are start-of-year the last year's outcome is invisible in them —
-T4), **or** `proj.infeasibleYear != null` (accumulation-phase infeasibility counts as
-failure — F5). Ending wealth is reported **real** (deflated by `(1+inflation)^t`):
-`medianEnd`/`p10End`/`p90End`, plus `largeEndPct`/`smallEndPct` = share of paths ending
-≥2× / ≤½ that path's own real value at retirement.
-
-**SWR mode — budget adequacy.** The portfolio cannot deplete by construction, so
-survival is ~100% and must never be headlined (I3; `successRate` is still computed —
-ignore it in this mode). Everything keys off the per-retirement-year funding ratio
-`rows[y].swrIncome / rows[y].swrTarget` from the engine — note the numerator is the
-**full potential draw** net of tax plus other income, even though the engine only sells
-what the budget needs (I6). Per scenario:
-
-| Metric | Definition (exact) |
+| Field | Definition |
 |---|---|
-| `fundedRate` | share of all retirement path-years with income ≥ budget (`fundedYearSum/(N×nRetYears)`). Card headline. Chosen over "% of sims with ≥1 short year", which saturates near 100% over multi-decade retirements. |
-| `yearsBelowAvg` | average count of under-budget retirement years per sim (shown as `X / retYearsTotal`) |
-| `typicalCoverage` | median across sims of each sim's **budget-capped, deflated** lifetime coverage: `Σ min(income, budget)/(1+infl)^y ÷ Σ budget/(1+infl)^y` over retirement years. Capping means surplus years cannot buy back shortfall years; deflating weighs every retirement year equally in real terms. |
-| `condShortDepth` | mean funding ratio over under-budget years only ("when short, you fund X%") |
-| `worstYearP10` | 10th percentile across sims of each sim's single leanest year's ratio |
-| `ratioBands`/`ratioYears`, `coverageDist` | funding-ratio fan-chart percentiles per retirement year; sorted per-sim coverage for the histogram |
+| `shortRate` | share of histories with a year where `shortfall > (1 − SHORT_LIMIT) × rowCost(row)`, `SHORT_LIMIT` = 0.9 |
+| `shortPerYear`, `shortPerYearPct` | pooled over those short years of all histories: mean deflated shortfall, and Σ shortfall ÷ Σ budget |
+| `badCase` | mean of the largest ceil(N/10) per-history lifetime totals (all shortfall, small dips included) |
+| `budgetYear` | the deterministic plan's mean retirement `rowCost` in today's € (to express `badCase` in years) |
 
-**Why typicalCoverage is capped + deflated — the v6.6 lesson (commit `629cc2d`).** After
-v6.5 made the engine reinvest surpluses (F7 fix), lucky paths snowball: late-life
-funding ratios reach 5–20× budget, and an *uncapped* average across years was dominated
-by them — headline figures like "561% funded" that said nothing about whether lean early
-years paid the bills. The same commit replaced the saturating "≥1 short year" frequency
-with `fundedRate` and the exploding FIRE-line-crossing "vs Plan" with a position-based
-one. The pattern to internalise: **a metric must be bounded and must not saturate over
-the horizon it summarises**. If you add a metric, check both properties; if you are
-tempted to replace `min(inc,tgt)` with `inc` or drop the deflator because it "looks
-simpler", you are re-creating the v6.6 bug.
+Properties to keep: bounded; does not saturate over the horizon (owner-shaped household:
+`shortRate` 40% → 22% → 8% for stop ages +0/+3/+6); a later stop age never raises
+`badCase` on the same paths (tested). The v6.6 lesson still applies to any new metric:
+bounded, non-saturating, not dominated by lucky late-life outliers (the shortfall is
+one-sided, so surpluses cannot buy back short years).
 
 ## Staleness and the UI boundary (v8.30: background runs on Results)
 
@@ -139,8 +120,8 @@ first. Each result is stored as `{gen, r}` and shown undimmed only when `gen` ma
 the inputs on screen (T5). Fallback when no module worker: the same function on the
 page, one scenario per task. `cfg.recenter` is hard-wired `true`. Scenarios with a
 blocking missing input are not run ("—"). Consumers: `mcBandsFor(i)` → the range on
-the Portfolio Projection chart, `mcHeadlineHTML(i)` → the tile line (the Scenarios grid row went in v8.32), How sure tiles + distribution tile (histogram; the SWR
-coverage fan was removed in v8.31).
+the Portfolio Projection chart, `mcHeadlineHTML(i)` → the three risk rows on each tile (How sure, histogram and
+fan chart are gone).
 If you add a code path that changes inputs without going through `recalc()`, it must
 call `markMcStale()` and `scheduleMcRun()` too.
 
