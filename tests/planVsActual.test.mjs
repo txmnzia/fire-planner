@@ -24,17 +24,19 @@ test('expectedAt: linear between the yearly points, null outside the path', () =
   assert.equal(expectedAt(path, 2025.9), null); assert.equal(expectedAt(path, 2029.1), null);
 });
 
+// yearsExact (v8.39.2) is checked in its own test below
+const noExact = r => { if (!r) return r; const { yearsExact, ...rest } = r; return rest; };
 test('vsFrozenPlan: € gap to where the plan expected you, and years ahead/behind (hand-computed)', () => {
   // mid-2026 with 120,000: expected 115,000 → +5,000; the plan reaches 120,000 at 2026 + 20/30 = 2026.67 → 0 years
-  assert.deepEqual(vsFrozenPlan(path, 120000, 2026.5), { gap: 5000, expected: 115000, years: 0, open: false });
+  assert.deepEqual(noExact(vsFrozenPlan(path, 120000, 2026.5)), { gap: 5000, expected: 115000, years: 0, open: false });
   // mid-2026 with 170,000: reached at 2028 + 10/30 = 2028.33 → 1.83 → 2 years ahead
-  assert.deepEqual(vsFrozenPlan(path, 170000, 2026.5), { gap: 55000, expected: 115000, years: 2, open: false });
+  assert.deepEqual(noExact(vsFrozenPlan(path, 170000, 2026.5)), { gap: 55000, expected: 115000, years: 2, open: false });
   // early 2028 (2028.0, expected 160,000) with 100,000: reached at 2026.0 → 2 years behind
-  assert.deepEqual(vsFrozenPlan(path, 100000, 2028), { gap: -60000, expected: 160000, years: -2, open: false });
+  assert.deepEqual(noExact(vsFrozenPlan(path, 100000, 2028)), { gap: -60000, expected: 160000, years: -2, open: false });
   // below the plan's start: first year's slope extended back: 2026 + (70,000 − 100,000)/30,000 = 2025 → at 2027.0: 2 behind
-  assert.deepEqual(vsFrozenPlan(path, 70000, 2027), { gap: -60000, expected: 130000, years: -2, open: false });
+  assert.deepEqual(noExact(vsFrozenPlan(path, 70000, 2027)), { gap: -60000, expected: 130000, years: -2, open: false });
   // above the whole path: ahead by at least its horizon
-  assert.deepEqual(vsFrozenPlan(path, 250000, 2026.5), { gap: 135000, expected: 115000, years: 3, open: true });
+  assert.deepEqual(noExact(vsFrozenPlan(path, 250000, 2026.5)), { gap: 135000, expected: 115000, years: 3, open: true });
   assert.equal(vsFrozenPlan(path, 120000, 2031), null);    // past the path
 });
 
@@ -79,4 +81,12 @@ test('wiring: saved and synced; chart, legend and cards share one plan line', ()
 test('v8.20.1: with no frozen plan and nothing to save, one tap saves today as the plan', () => {
   const ui = read('js/ui/versions.js');
   assert.match(ui, /else if \(!activePlan\(\)\) h \+= [^\n]*\n?[^\n]*data-save="1" data-note="Plan">Save as my plan/);
+});
+
+test('v8.39.2 vsFrozenPlan: yearsExact is the unrounded lead/lag (years, not €)', () => {
+  // plan path from t0 = 2026: 100k, 120k, 140k (+20k a year); today 2027.0 with 130k
+  // → the plan reaches 130k at 2027.5, i.e. 0.5 years ahead
+  const r = vsFrozenPlan({ t0: 2026, v: [100000, 120000, 140000] }, 130000, 2027);
+  assert.ok(Math.abs(r.yearsExact - 0.5) < 1e-12);
+  assert.equal(r.open, false);
 });

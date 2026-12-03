@@ -1,10 +1,10 @@
-import { el, eur, fmtK } from "../util.js?v=8.39.1";
-import { scenarioIssues } from "../checks.js?v=8.39.1";
-import { state } from "../state.js?v=8.39.1";
-import { getScenarioName } from "../inputs.js?v=8.39.1";
-import { vsPlanFor } from "./planLine.js?v=8.39.1";
-import { portReturnAt, yearOneBudget, yearOnePermBudget, partnerContributionNote, project, pensionMonthlyAt, taxRateAt, homeEquityAt, scGl } from "../engine.js?v=8.39.1";
-import { mcHeadlineHTML, confFor } from "./mcTab.js?v=8.39.1";
+import { el, eur, fmtK } from "../util.js?v=8.39.2";
+import { scenarioIssues } from "../checks.js?v=8.39.2";
+import { state } from "../state.js?v=8.39.2";
+import { getScenarioName } from "../inputs.js?v=8.39.2";
+import { vsPlanFor } from "./planLine.js?v=8.39.2";
+import { portReturnAt, yearOneBudget, yearOnePermBudget, partnerContributionNote, project, pensionMonthlyAt, taxRateAt, homeEquityAt, scGl } from "../engine.js?v=8.39.2";
+import { mcHeadlineHTML, confFor } from "./mcTab.js?v=8.39.2";
 
 // ── MILESTONE RENDER ───────────────────────────────────────────────────────
 const SC_COLORS=["s1","s2","s3","s4","s5"];
@@ -33,7 +33,7 @@ export function computeCardMetrics(sc, gl, proj) {
   const pos = vsPlanFor((sc.id || 1) - 1, sc, gl);
   const vsPlan = pos ? pos.years : null;   // +ve = ahead of plan
   const m = { retIdx, portRet, retYear, depletionYear, coastNow, coasting,
-              vsPlan, vsPlanOpen: pos ? pos.open : false, vsPlanGap: pos ? pos.gap : null, vsPlanLabel: pos ? pos.label : '',
+              vsPlan, vsPlanOpen: pos ? pos.open : false, vsPlanGap: pos ? pos.gap : null, vsPlanExact: pos && pos.yearsExact != null ? pos.yearsExact : null, vsPlanLabel: pos ? pos.label : '',
               fireTarget: proj.fireTarget, fireTargetAdj: proj.fireTargetAdj, laterRise: !!proj.laterRise, wr90: proj.wr90 != null ? proj.wr90 : null,
               infeasibleYear: proj.infeasibleYear };
   // With the partner: the target is YOUR FIRE (your portfolio covers your cost:
@@ -218,11 +218,13 @@ export function scenarioGridResults(sc, gl, proj, stop) {
 // out so every row sits at the same height on all five tiles.
 function vsPlanCell(m) {
   if (m.vsPlan === null) return null;
-  const d = m.vsPlan, onPlan = d === 0 && !m.vsPlanOpen, ahead = d > 0 || m.vsPlanOpen, n = Math.abs(d);
-  const txt = onPlan ? 'on plan' : (m.vsPlanOpen ? '>' : '') + n + 'y ' + (ahead ? 'ahead' : 'behind');
-  // v8.20: the € gap to where the frozen plan expected you today
-  const gap = m.vsPlanGap != null ? ' <span class="tgt">' + (m.vsPlanGap >= 0 ? '+' : '\u2212') + fmtK(Math.abs(m.vsPlanGap)) + '</span>' : '';
-  return { v: (onPlan ? '' : (ahead ? '\u25b2 ' : '\u25bc ')) + txt + gap, cls: onPlan ? '' : (ahead ? 'ok' : 'err'), title: m.vsPlanLabel || '' };
+  // v8.39.2 (owner): the lead or lag in years only, to a tenth (no € gap): how much
+  // earlier or later than the plan you are where you are today
+  const d = m.vsPlanExact != null ? Math.round(m.vsPlanExact * 10) / 10 : m.vsPlan;
+  const onPlan = d === 0 && !m.vsPlanOpen, ahead = d > 0 || m.vsPlanOpen;
+  const n = Math.abs(d), nTxt = Number.isInteger(n) ? String(n) : n.toFixed(1);
+  const txt = onPlan ? 'on plan' : (m.vsPlanOpen ? '>' : '') + nTxt + ' y ' + (ahead ? 'ahead' : 'behind');
+  return { v: (onPlan ? '' : (ahead ? '\u25b2 ' : '\u25bc ')) + txt, cls: onPlan ? '' : (ahead ? 'ok' : 'err'), title: m.vsPlanLabel || '' };
 }
 // FIRE number; in %-of-portfolio mode the lower alternative that credits future
 // pensions (I4: the headline stays the conservative one) goes on the sub-line.
@@ -281,7 +283,7 @@ export function renderSummaryTiles(projs, gl, scenarios, stops) {
     const chip = missing
       ? '<span class="ms-chip err">\u26a0 Missing input</span>'
       : !r.stopFound ? '<span class="ms-chip err">\u00d7 Not by 75</span>'
-      : '<span class="ms-chip age'+(st.confPending?' stale':'')+'" title="Stop age (90% confidence)">'+sc.retAge+' yo</span>';
+      : '<span class="ms-chip age'+(st.confPending?' stale':'')+'" style="--cc:var(--'+CV[i]+')" title="Stop age (90% confidence)">'+sc.retAge+' yo</span>';
     return { cells, chip };
   });
   const used = ROWS.filter(([k]) => tiles.some(t => t.cells[k]));

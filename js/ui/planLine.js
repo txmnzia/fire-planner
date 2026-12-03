@@ -1,9 +1,9 @@
 // The plan line and "vs plan" for a scenario (v8.20). One place for the chart,
 // its legend and the cards: the frozen path of the plan version when there is
 // one, else the old re-calculation from the first snapshot with today's settings.
-import { state } from "../state.js?v=8.39.1";
-import { buildPlanProj, planYearsAhead } from "../engine.js?v=8.39.1";
-import { pickPlan, vsFrozenPlan, fracYear } from "../planVsActual.js?v=8.39.1";
+import { state } from "../state.js?v=8.39.2";
+import { buildPlanProj, planYearsAhead } from "../engine.js?v=8.39.2";
+import { pickPlan, vsFrozenPlan, fracYear } from "../planVsActual.js?v=8.39.2";
 
 const fmtDay = ts => new Date(ts).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" });
 export const activePlan = () => pickPlan(state.versions, state.planId);
@@ -23,7 +23,7 @@ export function vsPlanFor(idx, sc, gl, now) {
   const nowNW = (gl.invested || 0) + (gl.cash || 0);
   if (line.frozen) {
     const r = vsFrozenPlan(line.path, nowNW, fracYear(now || new Date()));
-    return r ? { years: r.years, open: r.open, gap: r.gap, frozen: true, label: line.label } : null;
+    return r ? { years: r.years, yearsExact: r.yearsExact, open: r.open, gap: r.gap, frozen: true, label: line.label } : null;
   }
   const pos = planYearsAhead(line.proj, gl);
   return pos ? { years: pos.years, open: pos.open, gap: null, frozen: false, label: line.label } : null;

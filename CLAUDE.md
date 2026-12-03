@@ -32,6 +32,7 @@ There is no package.json, no npm install, no build step. Do not introduce one.
 | `js/main.js` | Entry point; binds every inline-handler function onto `window`. |
 | `js/ui/*` | Renderers: cards, charts, table, Monte Carlo on Results (`mcTab.js`), IBKR import, net-worth history. |
 | `tests/` | `node:test` suites: the two pure engines, the v8 golden master (128 frozen cases since v8.24: 96 classic + 32 production-shaped; regenerate only with `node tests/tools/gen-golden.mjs` in a deliberate calculation change), the scenario grid, and markup wiring. |
+| `ENGINE.md` | **The current calculation reference** (v8.39): data flow, every cash flow in `project()`, FIRE numbers, stop ages (average markets → 90% confidence), Monte Carlo and risk figures, which function feeds each tile row. Where README.md or a skill disagrees, ENGINE.md and the code win; its last section lists the stale passages still to fix. Update it in the same commit as any calculation change. |
 | `AUDIT.md` | The 2026-07 financial/technical audit and its resolution. **Read it before touching financial logic** — it is the list of mistakes already made once. |
 | `DECISIONS.md` | Product and modelling decisions taken with the owner, newest first, with reasons and rejected options. Add an entry whenever a decision is made; never contradict one silently. |
 

@@ -5,6 +5,11 @@ for each and what was rejected. The formulas themselves live in README.md; past 
 in AUDIT.md. When a decision here changes, add a new entry rather than rewriting the
 old one, so the history stays readable. No personal figures here (CLAUDE.md rule 7).
 
+## 2026-12-03 · v8.39.2 vs Plan in years only; ENGINE.md
+
+- **Owner:** the lead or lag against the plan is shown in years (to a tenth), not in €.
+- `ENGINE.md` is the calculation reference for future agents (CLAUDE.md map).
+
 ## 2026-12-03 · v8.39 The tile chip is the stop age
 
 - **Owner:** the overview on each tile is the stop age itself, written "59 yo" (v8.39.1). The row

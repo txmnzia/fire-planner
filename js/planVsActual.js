@@ -67,5 +67,6 @@ export function vsFrozenPlan(path, nowNW, tNow) {
     if (tStar == null) { tStar = path.t0 + v.length - 1; open = true; }
   }
   const years = Math.round(tStar - tNow);
-  return { gap: Math.round(nowNW - exp), expected: Math.round(exp), years: years === 0 ? 0 : years, open };
+  // yearsExact (v8.39.2): the same lead or lag unrounded, for the tile (owner: in years, not €)
+  return { gap: Math.round(nowNW - exp), expected: Math.round(exp), years: years === 0 ? 0 : years, yearsExact: tStar - tNow, open };
 }
