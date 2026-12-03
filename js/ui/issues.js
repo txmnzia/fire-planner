@@ -1,9 +1,9 @@
 // Banner listing missing inputs (from js/checks.js) under the tab bar, on every
 // tab, with a button that jumps to the field. Text goes in via textContent.
-import { el } from "../util.js?v=8.36";
-import { allIssues } from "../checks.js?v=8.36";
-import { switchTab } from "./controls.js?v=8.36";
-import { revealField } from "./tiles.js?v=8.36";
+import { el } from "../util.js?v=8.37";
+import { allIssues } from "../checks.js?v=8.37";
+import { switchTab } from "./controls.js?v=8.37";
+import { revealField } from "./tiles.js?v=8.37";
 
 export function renderIssues(scenarios, gl) {
   const box = el("inputIssues"); if (!box) return;

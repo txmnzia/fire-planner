@@ -5,6 +5,16 @@ for each and what was rejected. The formulas themselves live in README.md; past 
 in AUDIT.md. When a decision here changes, add a new entry rather than rewriting the
 old one, so the history stays readable. No personal figures here (CLAUDE.md rule 7).
 
+## 2026-12-03 · v8.37 The tile chip is the risk, not "funded at average returns"
+
+- **Owner (option 2 of 2):** the chip says **Safe / Tight / Risky** from the bad case in
+  years of budget (under 0.5 / under 2 / 2 and more), the same rule as its colour.
+- **Why:** "Funded" / "On Track" only meant "works if every year is exactly average",
+  and every automatic stop age passes that by construction, so every tile said Funded
+  next to risk rows saying about half the histories fall short.
+- Overrides kept: ⚠ Missing input; × Not by 75 when no age up to 75 is funded.
+- *Rejected:* removing the chip.
+
 ## 2026-12-03 · v8.36 Risk starts at the stop age, from the plan's portfolio
 
 - **Owner:** the risk must use the data at retirement, not today's. Each history now

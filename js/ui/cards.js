@@ -1,10 +1,10 @@
-import { el, eur, fmtK } from "../util.js?v=8.36";
-import { scenarioIssues } from "../checks.js?v=8.36";
-import { state } from "../state.js?v=8.36";
-import { getScenarioName } from "../inputs.js?v=8.36";
-import { vsPlanFor } from "./planLine.js?v=8.36";
-import { portReturnAt, yearOneBudget, yearOnePermBudget, partnerContributionNote, project, pensionMonthlyAt, taxRateAt, homeEquityAt, scGl } from "../engine.js?v=8.36";
-import { mcHeadlineHTML } from "./mcTab.js?v=8.36";
+import { el, eur, fmtK } from "../util.js?v=8.37";
+import { scenarioIssues } from "../checks.js?v=8.37";
+import { state } from "../state.js?v=8.37";
+import { getScenarioName } from "../inputs.js?v=8.37";
+import { vsPlanFor } from "./planLine.js?v=8.37";
+import { portReturnAt, yearOneBudget, yearOnePermBudget, partnerContributionNote, project, pensionMonthlyAt, taxRateAt, homeEquityAt, scGl } from "../engine.js?v=8.37";
+import { mcHeadlineHTML, mcChipHTML } from "./mcTab.js?v=8.37";
 
 // ── MILESTONE RENDER ───────────────────────────────────────────────────────
 const SC_COLORS=["s1","s2","s3","s4","s5"];
@@ -215,7 +215,6 @@ export function renderSummaryTiles(projs, gl, scenarios, stops) {
   const row = el('scSummaryRow');
   if (!row) return;
   const CV = ['s1c','s2c','s3c','s4c','s5c'];
-  const swr = gl.wdMode === 'swr';
   // v8.34: one fixed row set for all five tiles. A row that applies to any tile is
   // drawn on every tile ("—" where it does not apply), each row is one line, and a
   // row with a sub-line on any tile reserves it on all, so rows line up across tiles.
@@ -243,10 +242,13 @@ export function renderSummaryTiles(projs, gl, scenarios, stops) {
       if (m.infeasibleYear != null) cells.under = { v: m.infeasibleYear + ' (savings exhausted)', cls: 'err' };
       if (!r.lastsOk) cells.lasts = { v: r.lasts, cls: 'err' };
     }
+    // v8.37 (owner): the chip is the risk at this stop age (Safe / Tight / Risky,
+    // mcTab.js), not "funded at average returns", which every found stop age is by
+    // construction. Only a missing input or no funded age up to 75 override it.
     const chip = missing
       ? '<span class="ms-chip err">\u26a0 Missing input</span>'
-      : swr ? '<span class="ms-chip '+(m.incomeOk?'ok':'err')+'">'+(m.incomeOk?'\u2713 Funded':'\u00d7 Short')+'</span>'
-            : '<span class="ms-chip '+(m.ok?'ok':'err')+'">'+(m.ok?'\u2713 On Track':'\u00d7 Gap')+'</span>';
+      : !r.stopFound ? '<span class="ms-chip err">\u00d7 Not by 75</span>'
+      : mcChipHTML(i);
     return { cells, chip };
   });
   const used = ROWS.filter(([k]) => tiles.some(t => t.cells[k]));

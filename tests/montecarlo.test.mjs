@@ -171,3 +171,10 @@ test('v8.36: the risk starts at the stop age, from the plan’s own portfolio', 
     assert.ok(r.bands.p90[ri + 5] > r.bands.p10[ri + 5], wdMode + ' range opens after the stop');
   }
 });
+
+test('v8.37 riskLevel: Safe under half a year of budget, Tight under 2, Risky from 2', async () => {
+  const { riskLevel } = await import('../js/ui/mcTab.js');
+  assert.equal(riskLevel(0).label, 'Safe'); assert.equal(riskLevel(0.49).label, 'Safe');
+  assert.equal(riskLevel(0.5).label, 'Tight'); assert.equal(riskLevel(1.99).label, 'Tight');
+  assert.equal(riskLevel(2).label, 'Risky'); assert.equal(riskLevel(16).cls, 'err');
+});

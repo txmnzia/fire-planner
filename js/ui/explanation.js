@@ -1,9 +1,9 @@
-import { el, eur } from "../util.js?v=8.36";
-import { state } from "../state.js?v=8.36";
-import { getScenarioName } from "../inputs.js?v=8.36";
-import { portReturnAt, yearOneBudget, yearOnePermBudget, project, pensionMonthlyAt, pensionList, taxRateAt, scGl, rowCost, priceAtBuy } from "../engine.js?v=8.36";
-import { computeCardMetrics } from "./cards.js?v=8.36";
-import { FLOW_COLORS } from "./charts.js?v=8.36";
+import { el, eur } from "../util.js?v=8.37";
+import { state } from "../state.js?v=8.37";
+import { getScenarioName } from "../inputs.js?v=8.37";
+import { portReturnAt, yearOneBudget, yearOnePermBudget, project, pensionMonthlyAt, pensionList, taxRateAt, scGl, rowCost, priceAtBuy } from "../engine.js?v=8.37";
+import { computeCardMetrics } from "./cards.js?v=8.37";
+import { FLOW_COLORS } from "./charts.js?v=8.37";
 
 // ── EXPLANATION TAB ──────────────────────────────────────────────────────────
 // "Your plan, explained": turns the selected scenario's projection into a

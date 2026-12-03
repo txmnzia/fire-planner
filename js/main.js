@@ -1,19 +1,19 @@
-import { el } from "./util.js?v=8.36";
-import { initInfoTips } from "./ui/infoTips.js?v=8.36";
-import { state } from "./state.js?v=8.36";
-import { recalc } from "./recalc.js?v=8.36";
+import { el } from "./util.js?v=8.37";
+import { initInfoTips } from "./ui/infoTips.js?v=8.37";
+import { state } from "./state.js?v=8.37";
+import { recalc } from "./recalc.js?v=8.37";
 import { loadState, initSync, scheduleSave, connectSync, disconnectSync,
-         openSyncModal, closeSyncModal, syncNow, withoutSave } from "./sync.js?v=8.36";
+         openSyncModal, closeSyncModal, syncNow, withoutSave } from "./sync.js?v=8.37";
 import { switchTab, toggleFeature, updateToggleUI, scrollToScenario, updateScNav,
-         updateAge, toggleTable, onWdMode, setActiveScenario } from "./ui/controls.js?v=8.36";
-import { handleCSV } from "./ui/ibkr.js?v=8.36";
-import { addNwRow, updateNwRow, removeNwRow } from "./ui/nwHistory.js?v=8.36";
-import { initSituation, resetAssumptions } from "./ui/situation.js?v=8.36";
-import { initSpendTracking } from "./ui/spending.js?v=8.36";
-import { initUpdatePanel } from "./ui/versions.js?v=8.36";
-import { initTiles } from "./ui/tiles.js?v=8.36";
-import { downloadCSV } from "./ui/table.js?v=8.36";
-import { selectExplanationScenario } from "./ui/explanation.js?v=8.36";
+         updateAge, toggleTable, onWdMode, setActiveScenario } from "./ui/controls.js?v=8.37";
+import { handleCSV } from "./ui/ibkr.js?v=8.37";
+import { addNwRow, updateNwRow, removeNwRow } from "./ui/nwHistory.js?v=8.37";
+import { initSituation, resetAssumptions } from "./ui/situation.js?v=8.37";
+import { initSpendTracking } from "./ui/spending.js?v=8.37";
+import { initUpdatePanel } from "./ui/versions.js?v=8.37";
+import { initTiles } from "./ui/tiles.js?v=8.37";
+import { downloadCSV } from "./ui/table.js?v=8.37";
+import { selectExplanationScenario } from "./ui/explanation.js?v=8.37";
 
 // The HTML uses inline on* attributes (and render functions emit them too), so
 // every function they reference must exist as a global.

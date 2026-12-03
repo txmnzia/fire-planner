@@ -659,6 +659,8 @@ input[type="range"]::-moz-range-thumb{width:13px;height:13px;border-radius:50%;b
 .ms-chip{display:inline-flex;align-items:center;gap:3px;padding:1px 7px;border-radius:20px;font-size:10px;font-weight:600;flex-shrink:0;}
 .ms-chip.ok{background:var(--oka);color:var(--ok);}
 .ms-chip.err{background:var(--erra);color:var(--err);}
+.ms-chip.mid{background:var(--s2a);color:var(--s2c);}
+.ms-chip.stale{opacity:.4;}
 .sc-result-rows{display:flex;flex-direction:column;gap:3px;}
 .sc-result-row{display:flex;justify-content:space-between;align-items:baseline;}
 .sc-result-row .k{font-size:10px;color:var(--sec);}

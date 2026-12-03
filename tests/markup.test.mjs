@@ -105,6 +105,10 @@ test('v8.30 (#21): Monte Carlo lives on Results, runs by itself, settings in Ass
   // v8.35: the risk is three rows on each tile
   const mcSrc = read('js/ui/mcTab.js');
   for (const k of ['Falls below 90%', 'Gap in such a year', 'Bad case (1 in 10)']) assert.ok(mcSrc.includes("'" + k + "'"), k);
+  // v8.37: the tile chip is the risk verdict, one rule shared with the bad-case colour
+  assert.match(mcSrc, /const cls = riskLevel\(years\)\.cls;/);
+  assert.match(read('js/ui/cards.js'), /: mcChipHTML\(i\);/);
+  assert.ok(!/Funded'|On Track'/.test(read('js/ui/cards.js').slice(read('js/ui/cards.js').indexOf('export function renderSummaryTiles'))), 'no Funded / On Track chip on the tiles');
   for (const id of ['mcStatus', 'legBands'])
     assert.equal(count(id), 1, id);
   // settings sit in the Assumptions tile and rerun through recalc
