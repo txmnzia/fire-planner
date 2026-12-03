@@ -500,7 +500,7 @@ scenario, then `{gen, done: true}` or `{gen, error}`. `runMonteCarlo` and
 |---|---|
 | Tile chip "NN yo" (a label in the scenario colour, v8.39.2) | `renderSummaryTiles`: `sc.retAge` of the stop used (90% age, or the average-markets age while `confPending`, dimmed `stale`); "× Not by 75" if `!stopFound`; "⚠ Missing input" |
 | Stop year (+ sub "NN at average markets" / "same at average markets" / "working out the 90% age…") | `computeCardMetrics().retYear`; `stops[i].detAge`, `confPending` |
-| vs Plan | in years only (v8.39.2, owner): `computeCardMetrics().vsPlanExact` (unrounded `yearsExact`, frozen plan) shown to 0.1 y, else the integer `vsPlan`; the € gap `vsPlanGap` is not shown ← `vsPlanFor` (`js/ui/planLine.js`): frozen plan path (`vsFrozenPlan`) or `planYearsAhead(buildPlanProj)` |
+| vs Plan tag (header, next to the age label, v8.39.3) | in years only (v8.39.2, owner): `computeCardMetrics().vsPlanExact` (unrounded `yearsExact`, frozen plan) shown to 0.1 y, else the integer `vsPlan`; the € gap `vsPlanGap` is not shown ← `vsPlanFor` (`js/ui/planLine.js`): frozen plan path (`vsFrozenPlan`) or `planYearsAhead(buildPlanProj)` |
 | FIRE Number (+ "withdraws x% in year 1") | `fireNumCell(m)`: `m.fireShown`, `m.wr90` (5.2) |
 | NW at stop (+ "incl. home") | `m.netWorthAtStop = portRet + homeEquityAt(gl, sc, retYear)` |
 | Progress today | `m.progressNow` (5.3) |

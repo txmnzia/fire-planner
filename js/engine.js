@@ -1,5 +1,5 @@
-import { healthPresetMonthly } from "./health.js?v=8.39.2";
-import { accrualGrossMonthly, pensionNet } from "./pensions.js?v=8.39.2";
+import { healthPresetMonthly } from "./health.js?v=8.39.3";
+import { accrualGrossMonthly, pensionNet } from "./pensions.js?v=8.39.3";
 // ── MATH ───────────────────────────────────────────────────────────────────
 export function portReturnAt(gl, age, retAge) {
   const sNow=gl.stockAlloc, sRet=1-gl.bondAllocRet;

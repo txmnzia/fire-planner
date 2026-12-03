@@ -110,6 +110,9 @@ test('v8.30 (#21): Monte Carlo lives on Results, runs by itself, settings in Ass
   // v8.37: the tile chip is the risk verdict, one rule shared with the bad-case colour
   assert.match(mcSrc, /const cls = riskLevel\(years\)\.cls;/);
   assert.match(read('js/ui/cards.js'), /\+sc\.retAge\+' yo<\/span>'/);
+  // v8.39.3: vs Plan is a tag next to the age label, not a row
+  assert.ok(!/\['plan', 'vs Plan'/.test(read('js/ui/cards.js')));
+  assert.match(read('js/ui/cards.js'), /t\.planTag \+ t\.chip/);
   assert.ok(!/Funded'|On Track'/.test(read('js/ui/cards.js').slice(read('js/ui/cards.js').indexOf('export function renderSummaryTiles'))), 'no Funded / On Track chip on the tiles');
   for (const id of ['mcStatus', 'legBands'])
     assert.equal(count(id), 1, id);

@@ -7,7 +7,8 @@ old one, so the history stays readable. No personal figures here (CLAUDE.md rule
 
 ## 2026-12-03 · v8.39.2 vs Plan in years only; ENGINE.md
 
-- **Owner:** the lead or lag against the plan is shown in years (to a tenth), not in €.
+- **Owner:** the lead or lag against the plan is shown in years (to a tenth), not in €;
+  v8.39.3: as a tag next to the age label instead of a row.
 - `ENGINE.md` is the calculation reference for future agents (CLAUDE.md map).
 
 ## 2026-12-03 · v8.39 The tile chip is the stop age

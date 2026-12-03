@@ -1,10 +1,10 @@
-import { el, eur, fmtK } from "../util.js?v=8.39.2";
-import { scenarioIssues } from "../checks.js?v=8.39.2";
-import { state } from "../state.js?v=8.39.2";
-import { getScenarioName } from "../inputs.js?v=8.39.2";
-import { vsPlanFor } from "./planLine.js?v=8.39.2";
-import { portReturnAt, yearOneBudget, yearOnePermBudget, partnerContributionNote, project, pensionMonthlyAt, taxRateAt, homeEquityAt, scGl } from "../engine.js?v=8.39.2";
-import { mcHeadlineHTML, confFor } from "./mcTab.js?v=8.39.2";
+import { el, eur, fmtK } from "../util.js?v=8.39.3";
+import { scenarioIssues } from "../checks.js?v=8.39.3";
+import { state } from "../state.js?v=8.39.3";
+import { getScenarioName } from "../inputs.js?v=8.39.3";
+import { vsPlanFor } from "./planLine.js?v=8.39.3";
+import { portReturnAt, yearOneBudget, yearOnePermBudget, partnerContributionNote, project, pensionMonthlyAt, taxRateAt, homeEquityAt, scGl } from "../engine.js?v=8.39.3";
+import { mcHeadlineHTML, confFor } from "./mcTab.js?v=8.39.3";
 
 // ── MILESTONE RENDER ───────────────────────────────────────────────────────
 const SC_COLORS=["s1","s2","s3","s4","s5"];
@@ -223,8 +223,11 @@ function vsPlanCell(m) {
   const d = m.vsPlanExact != null ? Math.round(m.vsPlanExact * 10) / 10 : m.vsPlan;
   const onPlan = d === 0 && !m.vsPlanOpen, ahead = d > 0 || m.vsPlanOpen;
   const n = Math.abs(d), nTxt = Number.isInteger(n) ? String(n) : n.toFixed(1);
-  const txt = onPlan ? 'on plan' : (m.vsPlanOpen ? '>' : '') + nTxt + ' y ' + (ahead ? 'ahead' : 'behind');
-  return { v: (onPlan ? '' : (ahead ? '\u25b2 ' : '\u25bc ')) + txt, cls: onPlan ? '' : (ahead ? 'ok' : 'err'), title: m.vsPlanLabel || '' };
+  // v8.39.3: a short tag next to the age label ("▲ 0.3 y", "▼ 1.2 y", "on plan")
+  const txt = onPlan ? 'on plan' : (ahead ? '\u25b2 ' : '\u25bc ') + (m.vsPlanOpen ? '>' : '') + nTxt + ' y';
+  const what = onPlan ? 'on plan' : nTxt + ' years ' + (ahead ? 'ahead of' : 'behind') + ' plan';
+  return { v: txt, cls: onPlan ? 'muted' : (ahead ? 'ok' : 'err'),
+    title: 'vs your saved plan: ' + what + ' (where you are today compared with where the plan expected you). ' + (m.vsPlanLabel || '') };
 }
 // FIRE number; in %-of-portfolio mode the lower alternative that credits future
 // pensions (I4: the headline stays the conservative one) goes on the sub-line.
@@ -251,7 +254,6 @@ export function renderSummaryTiles(projs, gl, scenarios, stops) {
   // row with a sub-line on any tile reserves it on all, so rows line up across tiles.
   const ROWS = [
     ['age', 'Stop year', 'The year you stop, at the earliest age at which 9 market histories in 10 never fall below 90% of your budget (with the 10% guardrail in bad years). Under it: the age if every year is exactly average.'],
-    ['plan', 'vs Plan', ''],
     ['fire', 'FIRE Number', ''],
     ['nw', 'NW at stop', 'Portfolio + cash + home equity (home value minus the loan left) when you stop. The FIRE number is compared with the portfolio only.'],
     ['prog', 'Progress today', 'What you hold today as a share of this scenario\u2019s FIRE number in today\u2019s money (the number deflated from the stop year).'],
@@ -269,7 +271,6 @@ export function renderSummaryTiles(projs, gl, scenarios, stops) {
       : st.detAge == null ? '' : st.detAge === sc.retAge ? 'same at average markets' : st.detAge + ' at average markets';
     const cells = { age: { v: r.stopFound && !missing ? String(m.retYear) : r.stopAgeText, sub: ageSub, cls: missing || st.confPending ? 'muted' : (r.stopFound ? '' : 'err') } };
     if (!missing) {
-      cells.plan = vsPlanCell(m);
       cells.fire = fireNumCell(m, gl);
       cells.nw = { v: eur(m.netWorthAtStop),
         sub: sc.hasProp ? (m.retYear < gl.propBuyYear ? 'buys in ' + gl.propBuyYear : 'incl. home ' + fmtK(m.homeEquity)) : '' };
@@ -284,7 +285,9 @@ export function renderSummaryTiles(projs, gl, scenarios, stops) {
       ? '<span class="ms-chip err">\u26a0 Missing input</span>'
       : !r.stopFound ? '<span class="ms-chip err">\u00d7 Not by 75</span>'
       : '<span class="ms-chip age'+(st.confPending?' stale':'')+'" style="--cc:var(--'+CV[i]+')" title="Stop age (90% confidence)">'+sc.retAge+' yo</span>';
-    return { cells, chip };
+    const pc = !missing ? vsPlanCell(m) : null;
+    const planTag = pc ? '<span class="ms-chip plan '+pc.cls+'" title="'+tileEsc(pc.title)+'">'+pc.v+'</span>' : '';
+    return { cells, chip, planTag };
   });
   const used = ROWS.filter(([k]) => tiles.some(t => t.cells[k]));
   const withSub = new Set(used.filter(([k]) => tiles.some(t => t.cells[k] && t.cells[k].sub)).map(([k]) => k));
@@ -301,8 +304,8 @@ export function renderSummaryTiles(projs, gl, scenarios, stops) {
     html +=
       '<div class="sc-summary-tile'+(i===state.activeScIdx?' active':'')+'" style="border-top:2.5px solid var(--'+cv+')" onclick="setActiveScenario('+i+')">' +
         '<div class="tile-hd">' +
-          '<span class="tile-name" style="color:var(--'+cv+')">'+name+'</span>' +
-          t.chip +
+          '<span class="tile-name" style="color:var(--'+cv+')" title="'+name+'">'+name+'</span>' +
+          '<span class="tile-chips">' + t.planTag + t.chip + '</span>' +
         '</div>' +
         '<div class="sc-result-rows">' + body + mcHeadlineHTML(i) + '</div>' +   // v8.30: MC chance last
       '</div>';
