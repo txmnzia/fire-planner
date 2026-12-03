@@ -5,6 +5,7 @@ import {
   mcGeoMean, mulberry32, mcBuildPath, mcPct, runMonteCarlo, runMonteCarloOrdered, mcRiskStats,
   MC_HIST_STOCK, MC_HIST_BOND,
 } from '../js/montecarlo.js';
+import { project } from '../js/engine.js';
 
 function makeGl(over = {}) {
   return {
@@ -153,5 +154,20 @@ test('v8.30 background run: scenario order does not change any result (one share
     const one = [];
     runMonteCarloOrdered(scs, gl, cfg, [1], (i, r) => { one[i] = r; });
     assert.deepEqual(one[1], all[1]);
+  }
+});
+
+test('v8.36: the risk starts at the stop age, from the plan’s own portfolio', () => {
+  // Before the stop every history follows the plan exactly, so the whole range
+  // collapses onto the deterministic path up to and including the stop year;
+  // only afterwards does it open up.
+  for (const wdMode of ['swr', 'fixed']) {
+    const gl = makeGl({ wdMode }), sc = { ...scenarios[0], retAge: 45 };
+    const [r] = runMonteCarlo([sc], gl, { sims: 100, blockLen: 5, recenter: true, seed: 3 });
+    const p = project(sc, gl), ri = 45 - 35;
+    for (let y = 0; y <= ri; y++) {
+      assert.ok(Math.abs(r.bands.p10[y] - p.values[y]) < 1e-6 && Math.abs(r.bands.p90[y] - p.values[y]) < 1e-6, wdMode + ' year ' + y);
+    }
+    assert.ok(r.bands.p90[ri + 5] > r.bands.p10[ri + 5], wdMode + ' range opens after the stop');
   }
 });

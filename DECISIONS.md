@@ -5,6 +5,16 @@ for each and what was rejected. The formulas themselves live in README.md; past 
 in AUDIT.md. When a decision here changes, add a new entry rather than rewriting the
 old one, so the history stays readable. No personal figures here (CLAUDE.md rule 7).
 
+## 2026-12-03 · v8.36 Risk starts at the stop age, from the plan's portfolio
+
+- **Owner:** the risk must use the data at retirement, not today's. Each history now
+  follows the plan's own returns until the stop year; only retirement is random.
+- **Why:** with randomness from today, the worst histories stopped on the planned date
+  with about a third less money than planned, which nobody would do; half of the bad
+  case came from there (made-up household: €433k → €223k, 9.8 → 5.0 years of budget).
+- *Still open:* in % mode a "shortfall" is often income the 4% rule did not take while
+  money remains (sell more in a lean year?), and the % mode FIRE number (AUDIT F1).
+
 ## 2026-12-03 · v8.35 Risk = three figures on the shortfall, same in both modes
 
 - **Owner:** risk must show both how often you are not on budget and by how much, and

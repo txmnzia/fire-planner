@@ -3,14 +3,14 @@
 // The source of truth for every value stays the id-bearing form control that
 // inputs.js / sync.js already read — this module only adds friendlier controls
 // (year-picker popover, sliders, the subject rail) and the dynamic windfall list.
-import { el } from "../util.js?v=8.35";
-import { setPayListPainter, NEW_PLAN_OFF } from "./plans.js?v=8.35";
-import { normalisePayChanges } from "../payChanges.js?v=8.35";
-import { state } from "../state.js?v=8.35";
-import { recalc } from "../recalc.js?v=8.35";
-import { ASSUMPTION_DEFAULTS, assumptionChanges } from "../assumptions.js?v=8.35";
-import { renderRentMoves, renderResidence, initRentToday, renderResNotes } from "./housing.js?v=8.35";
-import { renderPensionsMore } from "./pensions.js?v=8.35";
+import { el } from "../util.js?v=8.36";
+import { setPayListPainter, NEW_PLAN_OFF } from "./plans.js?v=8.36";
+import { normalisePayChanges } from "../payChanges.js?v=8.36";
+import { state } from "../state.js?v=8.36";
+import { recalc } from "../recalc.js?v=8.36";
+import { ASSUMPTION_DEFAULTS, assumptionChanges } from "../assumptions.js?v=8.36";
+import { renderRentMoves, renderResidence, initRentToday, renderResNotes } from "./housing.js?v=8.36";
+import { renderPensionsMore } from "./pensions.js?v=8.36";
 
 const YNOW = 2026;
 

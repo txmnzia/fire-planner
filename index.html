@@ -9,13 +9,13 @@
 <title>FIRE Planner v2</title>
 <link href="https://fonts.googleapis.com/css2?family=DM+Mono:wght@300;400;500&family=DM+Sans:wght@300;400;500;600;700&display=swap" rel="stylesheet">
 <script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
-<link rel="stylesheet" href="css/styles.css?v=8.35">
+<link rel="stylesheet" href="css/styles.css?v=8.36">
 </head>
 <body>
 <a href="#tab-panel-situation" class="sr-only">Skip to main content</a>
 
 <header class="hdr" role="banner">
-  <div class="logo">FIRE Planner <span class="logo-tag">v8.35</span></div>
+  <div class="logo">FIRE Planner <span class="logo-tag">v8.36</span></div>
   <div class="hdr-right">
     <span class="hdr-time" id="calcTime">&#x2014;</span>
     <button class="sync-btn" id="syncBtn" onclick="openSyncModal()" aria-label="Sync settings" title="Sync settings" data-state="idle">
@@ -420,7 +420,8 @@
     <em>compound</em> return matches your assumptions: the range is centred on your plan, not on history&#x2019;s
     higher average. Inflation stays at your input. Every scenario sees the same histories, so the differences
     between scenarios come from the plans, not from luck.</p>
-    <p>Up to the age you stop, the middle of the range follows the line closely. After it, the range opens up
+    <p>The range starts at the age you stop, from the money the plan has then: before it, every history follows
+    your plan (bad markets while you work would just move your stop age). After it, the range opens up
     fast: the same withdrawals now come out of a portfolio that may be up or down, and a bad run in the first
     years of retirement, while you are selling to live, does lasting damage (sequence-of-returns risk). That low
     end is why some histories fall short even when the line reaches your FIRE number: the line assumes an
@@ -471,6 +472,6 @@
   </div>
 </div>
 
-<script type="module" src="js/main.js?v=8.35"></script>
+<script type="module" src="js/main.js?v=8.36"></script>
 </body>
 </html>

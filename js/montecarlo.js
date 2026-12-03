@@ -1,4 +1,4 @@
-import { project, rowCost } from "./engine.js?v=8.35";
+import { project, rowCost } from "./engine.js?v=8.36";
 
 // ── MONTE CARLO ENGINE ───────────────────────────────────────────────────────
 // Historical block-bootstrap simulation. Each simulated path is built by stitching
@@ -107,7 +107,8 @@ export function runMonteCarloOrdered(scenarios, gl, cfg, order, onResult){
   for (const i of order) if (scenarios[i]) onResult(i, mcRunScenario(scenarios[i], gl, paths, cfg));
 }
 
-// One scenario over the given paths (v8.35, DECISIONS 2026-12-03): the range of
+// One scenario over the given paths (v8.35, DECISIONS 2026-12-03; v8.36: random
+// from the stop age only, the plan's own path before it): the range of
 // net worth for the chart, and three risk figures built on one quantity, the
 // shortfall: net € a year falls short of its budget (row.shortfall, engine), in
 // today's money. A "short year" is one below SHORT_LIMIT of its budget.
@@ -127,7 +128,11 @@ export function mcRunScenario(sc, gl, paths, cfg){
   const byYear = Array.from({length:nYears}, () => new Float64Array(N));   // net worth bands
   const histories = new Array(N);
   for (let p=0;p<N;p++){
-    const proj = project(sc, gl, { returnSeq: paths[p] });
+    // v8.36 (owner): the risk starts at the stop age, from the portfolio the plan
+    // has then. Years before the stop use the plan's own returns (a null entry =
+    // the deterministic glide-path return in project()); only retirement is random.
+    const seq = paths[p].map((x, t) => t < retIdx ? null : x);
+    const proj = project(sc, gl, { returnSeq: seq });
     for (let y=0;y<nYears;y++) byYear[y][p] = proj.values[y]!=null ? proj.values[y] : 0;
     histories[p] = proj.rows;
   }

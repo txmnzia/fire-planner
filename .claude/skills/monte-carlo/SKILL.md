@@ -87,6 +87,11 @@ nothing changed. Tests rely on explicit seeds for determinism. Never fall back t
 
 ## The risk figures (v8.35) — exact definitions
 
+**v8.36: random from the stop age only.** `mcRunScenario` passes each path with
+`null` before `retIdx`, so `project()` uses the deterministic glide-path return there:
+every history reaches the stop year with the plan's own portfolio (tested: bands
+collapse onto `proj.values` up to the stop year).
+
 The two mode-specific metric families (survival rate; fundedRate, typicalCoverage,
 condShortDepth, worstYearP10, end values, histogram) were **removed** in v8.35
 (DECISIONS 2026-12-03, AUDIT 2026-12-03 R1–R4). Both modes now report the same three

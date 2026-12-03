@@ -1286,7 +1286,7 @@ dimmed with *Updating the range…*. If the browser cannot start a module worker
 the same code runs on the page, one scenario at a time. Runs are reproducible
 (seeded RNG): identical inputs give identical results.
 
-### Risk figures (v8.35)
+### Risk figures (v8.35; from the stop age since v8.36)
 
 Both withdrawal modes report the same three figures, all built on one quantity, the
 **shortfall**: the net € a year is missing to pay its budget (`row.shortfall`, engine).
@@ -1314,7 +1314,12 @@ counted path-years and read about twice as safe as the share of histories that f
 - **Portfolio Projection** — the solid line stays the deterministic plan (your own return assumptions, the same numbers as the tiles and the year-by-year table). Around it, the active scenario's Monte Carlo range of the same net-worth series: 25–75th percentile (darker) and 10–90th (light). The top of the light band is capped at 110% of the highest of the plan, the target and the 75th percentile so lucky late-life histories don't flatten the plan; the tooltip shows the exact ranges.
 - **Scenario tiles** — the three risk rows under the plan rows, dimmed while they update.
 
-Up to the stop age the MC median follows the plan line closely (recentering); after it the range opens up fast, because withdrawals turn bad early-retirement years into lasting damage (sequence-of-returns risk). That is why histories fall short at the stop age the deterministic plan calls funded (confidence-based stop ages: issue #22).
+**Where the risk starts (v8.36, owner):** at the stop age, from the portfolio the plan
+has then. Every history follows the plan's own returns until the stop year; only the
+years after it are drawn from history. So the range collapses onto the plan line up to
+the stop and opens up after it, and the risk rows answer "if I stop when the plan says
+I can, what can go wrong?". Bad markets *before* the stop are not counted: in practice
+they would move the stop age, which the plan shows anyway.
 
 ### Engine integration
 
