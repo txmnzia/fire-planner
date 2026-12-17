@@ -491,3 +491,55 @@ The owner's figures are not recorded here (rule 7).
 - **Engines agree:** Monte Carlo with deterministic returns equals the projection; a frozen plan read against itself shows a zero gap.
 - **Coverage:** 32 production-shaped golden households: rent inside the joint account, a move abroad, charges, yearly items, her real share, two pensions plus one from another country, a rent move.
 - **Owner decisions (v8.25):** every retirement year funded, stop age monotone, her pension net, price in today's money — all tested.
+
+---
+
+## 2026-12-17 audit (v8.39.3, commit 2ab4ca3): v8.36 to v8.38 and open items
+
+**Scope:** `js/engine.js` (retirement branch, guardrail), `js/montecarlo.js`
+(`mcRunScenario`, `mcRiskStats`, `mcFindStopAge`), `js/ui/cards.js` (`with90`,
+`withConfidenceAges`), `js/planVsActual.js`, `js/ui/planLine.js`, the tests' module
+wiring, and the open items in DECISIONS.md.
+
+**Configuration judged against:** the owner's synced state, run through the real page
+and the engine in a scratch folder outside the repo. It is not described here (rule 7);
+magnitudes are stated as differences only.
+
+**Method:** every figure was reproduced in Node with the app's own modules (imported
+with the same `?v=` query as the app, see T1). Experiments that need a code change
+ran on a scratch copy of `js/`.
+
+### Findings
+
+| # | Finding | Direction | Impact on the owner's configuration |
+|---|---|---|---|
+| F1 | **"Today" is 1 January of the plan year.** `project()` treats today's portfolio as the start-of-year value of `baseYear` and adds a full first year of growth and savings. The portfolio is refreshed during the year (IBKR import), so late in the year that year has already happened and is counted twice. The error grows from 0 in January to one year in December. DECISIONS v8.17 called a mid-year import a "known simplification" but never measured it. | **optimistic** | Measured mid-December with the portfolio treated as 1 January of the next year (ages +1, today's money +1 year of inflation, event years unchanged): **average-markets age +1 year in every scenario (+2 in one), 90% age +1 year in four and +2 in one.** "Progress today", "vs Plan" and the frozen plan paths inherit the same offset. |
+| F2 | **The guardrail is not Guyton-Klinger's rule.** The code (v8.38) cuts when money < the plan's path that year / 1.2. GK's capital-preservation rule compares this year's withdrawal rate with the **initial** rate (+20%) and stops applying in the last 15 years. The plan's path keeps growing for decades (the plan never cuts and spends a fixed real budget), so "behind the plan" is the normal state of a median-ish history late in life. | pessimistic for living standard; the age it buys is real | Living costs are cut in **35 to 37% of all retirement years**, in two histories out of three, and **1 history in 10 is cut for 40 years or more** (about 7.5% of the full budget each time). A faithful GK trigger gives **the same 90% age (±1 year)** with cuts in 14 to 22% of retirement years (9 to 16% with the last-15-years exemption). Cuts are not part of any risk figure (`mcRiskStats` counts a cut only together with an unpaid part), so the tile never shows this cost. Turning the guardrail off moves every 90% age by +1 year. |
+| F3 | **"Falls below 90%" means "runs out of money".** With a fixed budget, a year can only fall short once portfolio and cash are both empty (the guardrail cut is at most 10% of the flexible part). | presentation, understates severity | 97 to 98% of the histories counted on the tile have run out entirely. The wording suggests a mild dip. Ties into issue #23. |
+| F4 | **The 90% age is a step on a noisy estimate.** `mcFindStopAge` takes the first integer age with `shortRate ≤ 10%`. Near the threshold the share moves by about 1 point with the seed (5,000 histories), so the age can flip by one year on noise; 1,000 vs 5,000 histories already disagreed on one scenario. | either way, ±1 year | Three of five scenarios sit within 1 point of the threshold. The fixed seed keeps the shown age stable, but a tiny input change can move it a year for reasons unrelated to the input. |
+| T1 | **Tests write to a different `state` than the code reads.** Node gives `state.js` and `state.js?v=8.39.3` separate module instances. The `checks`, `consistency`, `scenarioGrid` and `stopAge` tests set `state.nwHistory` / `state.versions` on the plain import, while `cards.js` reads the `?v=` one. | latent | No wrong result today (the defaults are also empty), but a future test that sets `state` to exercise a path will silently test nothing. |
+| D1 | DECISIONS.md cites "AUDIT 2026-12-03 R1" and "F1"; no such section was filed here. | docs | Dangling reference. |
+| D2 | ENGINE.md section 11 (stale README, ARCHITECTURE and skill passages) is still entirely open; nine of ten skills still describe the removed % mode. | docs | Future sessions load those skills first. |
+
+### Checked and fine
+
+- **Monotonicity behind the bisection** (`mcFindStopAge`): the short rate falls strictly with the stop age in every scenario, from 3 years before the average-markets age to 14 after.
+- **Deterministic inflation in Monte Carlo** (ENGINE.md 10.2): bootstrapping real returns (nominal minus approximate US CPI 1970–2024, recentered to the same real CAGR) raises the short rate by 0.3 to 1.5 points and the 90% age by 0 to 1 year. Small; keep it as a known simplification.
+- **Return data** matches MSCI World USD gross within about 1 point a year; the bond series is the benign one noted in Part 4.7.
+- **Tile figures:** FIRE number = `values[i]` at the 90% age, "withdraws x% in year 1", progress today and bad case in years of budget re-derived by hand from `project()`; they agree.
+- **Persistence:** every field `getGlobals`/`getScenario` reads is in `SYNC_FIELDS`.
+- **Rates:** DE 18.5% on the gain (26.375% × 70% Teilfreistellung), FR 31.4% (PFU with the 2026 CSG rise), DE pension accrual constants for 2026 (BBG 101,400, average pay 51,944) are as documented.
+
+### Assumptions to ratify (not bugs)
+
+1. **The 90% is conditional on reaching the plan's portfolio** (v8.36, owner's choice). With random markets from today and the same stop age, 11 to 22% of histories fall short instead of about 10%. The tile's "90%" is not a probability seen from today.
+2. **Windfalls tied to an uncertain event** count in full in every scenario where they are on; removing one can move a 90% age by 1 to 2 years.
+3. **Exit tax on a move abroad** (German §6 AStG) is not modelled. For fund units it is understood to apply only above a high threshold (1% of the fund or about €500k cost); not verified in this audit.
+4. **The Sparer-Pauschbetrag** (€1,000 a year in DE) is not applied to sales: slightly pessimistic.
+
+### Suggested fix order
+
+1. F1 (largest distortion: a year on every age, varying with the calendar).
+2. F2 (owner decision: trigger rule, and whether cuts appear in the risk figures).
+3. F3 wording and F4 smoothing.
+4. T1, D1, D2.
