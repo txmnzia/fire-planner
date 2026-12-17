@@ -43,9 +43,12 @@ browser and under Node.
 
 Both test files define `makeGl(over = {})` and a scenario fixture mirroring **exactly**
 what `getGlobals()` / `getScenario()` in `js/inputs.js` produce: rates already divided
-by 100 (`inflation: 0.02`, `swr: 0.04`, `taxRate: 0.30`), monthly today's-money amounts
-(`spendRet: 3000`), `invested` carrying the portfolio, `partnerAgeOff` instead of a
-birth year, `windfalls` as `[{yr, amt}]`.
+by 100 (`inflation: 0.02`, `guardCut: 0.10`, `taxRate: 0.30`), monthly today's-money
+amounts (`samPersonalNow: 1200`), `invested` carrying the portfolio, `partnerAgeOff`
+instead of a birth year, `windfalls` as `[{yr, amt}]`. `tests/golden-cases.mjs`
+(`baseGl`/`baseSc`/`goldenCases`) holds the shared golden shapes. Note: `makeGl()` and
+`baseGl()` still default to `wdMode: 'swr'` for the golden master; the app always runs
+`'fixed'` (v8.38), so a test of current behaviour passes `wdMode: 'fixed'`.
 
 **Rule: if you add or rename a field in `getGlobals()`/`getScenario()`, extend `makeGl`
 in BOTH test files (and `makeSc` in `engine.test.mjs`) in the same commit.** The engines
@@ -53,6 +56,13 @@ read `gl.newField` as `undefined` otherwise — tests keep passing against a sta
 shape and silently stop covering the code path you added. There is no shared fixture
 module; the duplication between the two files is deliberate (each file stays runnable
 standalone) but it means two places to update.
+
+**Shared state (audit 2026-12-17 T1):** import `state` from `./appState.mjs`, never
+from `'../js/state.js'`. Node keys modules by URL, and every app module imports
+`state.js?v=…`; the plain import is a different, unused object.
+
+**Today (v8.40):** `gl.yearElapsed` absent = 1 January, so every existing fixture keeps
+full first years. A change to the first year is tested in `tests/yearElapsed.test.mjs`.
 
 Variations are expressed as overrides, never by mutating: `makeGl({ wdMode: 'fixed' })`,
 `makeSc({ retAge: 33, hasPartner: true })`.
@@ -70,10 +80,11 @@ test('mortgageAnnual: standard annuity payment for 3.5% / 25y', () => {
   assert.ok(Math.abs(mortgageAnnual(gl) - expected) < 1e-6);
 });
 
-test('yearOneBudget: base case is inflated retirement spending', () => {
-  const gl = makeGl(), sc = makeSc();
-  const expected = 2400 * 12 * Math.pow(1.02, 10); // retire at 45, 10y from age 35
-  assert.ok(Math.abs(yearOneBudget(45, sc, gl) - expected) < 1e-6);
+// tests/yearElapsed.test.mjs (v8.40): a quarter of the year left
+test('first year from 1 October: a quarter of the growth and of the savings (hand-computed)', () => {
+  const p = project(sc, gl({ yearElapsed: 0.75 }));
+  // 100,000 × 1.10^0.25 = 102,411.38, + 6,000 saved; cash 10,000 × 1.02^0.25 = 10,049.63
+  assert.ok(Math.abs(p.values[1] - (102411.38 + 6000 + 10049.63)) < 1);
 });
 ```
 
@@ -90,8 +101,8 @@ Statistical MC assertions use wide tolerances with a message
 
 **3. Determinism.** Same inputs twice must produce identical output:
 `project()` is compared with `assert.deepEqual(p1.values, p2.values)`; Monte Carlo is
-deterministic only for a fixed `cfg.seed` (see
-'runMonteCarlo: deterministic for a fixed seed'). Any new randomness must be driven by
+deterministic only for a fixed `cfg.seed` (see the determinism tests in
+`tests/montecarlo.test.mjs`). Any new randomness must be driven by
 the seeded `mulberry32` PRNG, and a determinism test added.
 
 **4. Property-style tests** for shapes and orderings rather than exact values:
@@ -99,27 +110,26 @@ the seeded `mulberry32` PRNG, and a determinism test added.
 - non-negativity: `p1.values.every(v => v >= 0)`;
 - array alignment: `MC_HIST_STOCK.length === MC_HIST_BOND.length`; the projection
   horizon `values.length === gl.lifeExp - gl.currentAge + 1`;
-- mode contracts: SWR results carry adequacy metrics (`fundedRate`, `ratioBands`),
-  fixed-mode results carry `null` there.
+- risk monotonicity: a later stop age never raises `badCase` on the same paths;
+- ledgers per golden household (`tests/consistency.test.mjs`).
 
 ## The regression-test rule
 
 **Every financial bug fix ships, in the same commit, with a regression test whose
 expected value is computed by hand** and whose comment cites the AUDIT.md finding. If
 you can't hand-compute the exact value, assert the invariant that was violated.
-Template (this exact test was run against the current engine and passes — F1/invariant
-I1, the SWR target's tax gross-up):
+Template (the guardrail, audit 2026-12-17 F2; runs and passes in
+`tests/montecarlo.test.mjs`):
 
 ```js
-test('regression F1: SWR FIRE target includes the CGT gross-up at the tracked gain fraction', () => {
-  // AUDIT.md F1: the SWR branch of computeFireTarget dropped taxMult, understating
-  // the target by 1/(1 − gainFrac·taxRate). The target must equal the year-one
-  // budget grossed up at the *at-retirement* gain fraction (I1), over the SWR.
-  const gl = makeGl(), sc = makeSc();          // swr mode, retire 45, France 30%
-  const p = project(sc, gl);
-  const taxMult = 1 / (1 - p.gainFracAtRet * gl.taxRate);
-  const expected = Math.round(yearOneBudget(45, sc, gl) * taxMult / gl.swr);
-  assert.equal(p.fireTarget, expected);        // 1,189,372 on the reference fixture
+test('guardrail (hand-computed): cut when the withdrawal rate is 20% above the first year\'s, not in the last 15 years', () => {
+  // €1,000,000, €40,000 a year, no growth: the plan's rate is 4.0%. −30% in 2026:
+  // 1 Jan 2027 = 700,000 − 40,000 = 660,000 → 6.06% > 4.8% → cut 10% of 40,000.
+  const bad = project(gkSc, gk(), { returnSeq: seq, guardWR0: 0.04 });
+  assert.equal(bad.values[1], 660000);
+  assert.equal(bad.rows[1].guardCut, 4000);
+  // 2027..2041 cut (15 years at 36,000): 1 Jan 2042 = 660,000 − 15 × 36,000 = 120,000
+  assert.equal(bad.values[16], 120000);
 });
 ```
 
@@ -136,7 +146,7 @@ logic out of them**: computation belongs in `js/engine.js` / `js/montecarlo.js`,
 module-evaluation time, so `import('./js/ui/cards.js')` succeeds under Node and
 `computeCardMetrics(sc, gl, proj)` runs (it never calls `el()`). Two caveats when
 testing it: it reads the shared `state.nwHistory` (import `state` and set/reset it
-around the assertion), and its sibling render functions in the same file DO need the
+around the assertion, through `./appState.mjs`), and its sibling render functions in the same file DO need the
 DOM — call only `computeCardMetrics` and the `*RowHTML` helpers. If a future edit adds
 a DOM call to it, move that call out — Node-testability of the card numbers is worth
 protecting. Everything else in `js/ui/` is verified manually in the browser
@@ -162,17 +172,15 @@ for f in js/*.js js/ui/*.js; do node --check "$f"; done && node --test tests/*.t
 
 Highest-value gaps, in order:
 1. **`project()` retirement-branch behaviours** — surplus reinvestment (I6), the
-   deficit chain portfolio → cash → `infeasibleYear` (I5), partner salary through your
-   retirement (I9/F2), SWR selling only `min(potentialGross, needGross)`.
-2. **`computeFireTarget` branches** — DCF (fixed) mode two-period pension credits,
-   `opts.otherIncomeCredit` (`fireTargetAdj`), windfall independence (I8 — note the
-   target still moves slightly via `gainFracAtRet`, so assert on the credit logic, not
-   raw equality).
-3. **MC metric definitions** — `fundedRate`, `typicalCoverage`, `condShortDepth`,
-   `worstYearP10` against small hand-built cases.
-4. **`computeCardMetrics`** — agreement with `yearOneBudget` (`targetMonthly`) and
-   `gainFracAtRet` (`netMonthly`), per the invariants agreement matrix.
+   deficit chain portfolio → cash → `infeasibleYear` (I5), her income never your income
+   (I9), the first-row weight with a partner (`scaleTp`).
+2. **`computeFireTarget`** — the DCF with a stop in the current year (it counts a full
+   first year), windfall independence (I8 — the target still moves slightly via
+   `gainFracAtRet`, so assert on the credit logic, not raw equality).
+3. **MC** — `mcRiskStats` edge cases (cut + shortfall at exactly 10%), `mcFindStopAge`
+   when `fromAge` already passes.
+4. **`computeCardMetrics`** — `fireShown`/`wr90` from `with90`, `progressNow`.
 
-**Always test both withdrawal modes**: any engine change gets exercised with the default
-`makeGl()` (SWR) and `makeGl({ wdMode: 'fixed' })` — several audited bugs lived in
-exactly one mode's branch (F1, F5, F7).
+**Test the live mode**: the app only runs `wdMode: 'fixed'` (v8.38). The golden master
+still runs both, so a change that touches shared code must keep the 64 `'swr'` cases
+passing too, until the dormant branches are removed (ENGINE.md 4.9).

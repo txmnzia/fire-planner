@@ -18,11 +18,29 @@ export function fracYear(date) {
   return y + (d.getTime() - start) / (end - start);
 }
 
-// What a version keeps per scenario: { t0, y0, v: [rounded values] }.
+// How far into the plan year a date is, 0 (1 January or earlier) to 1 (v8.40,
+// audit 2026-12-17 F1): the part of the first projected year already behind you.
+export function yearElapsedOf(baseYear, date) {
+  const d = date instanceof Date ? date : new Date(date);
+  if (!(d.getTime() === d.getTime())) return 0;            // invalid date: 1 January
+  return Math.max(0, Math.min(1, fracYear(d) - baseYear));
+}
+
+// What a version keeps per scenario: { t0, y0, v: [rounded values], cal }.
+// v8.40 (cal: 1): point 0 is the portfolio's date inside y0 (t0 = y0 + the part of
+// the year elapsed) and point k ≥ 1 is 1 January of y0 + k, as the projection now
+// counts them. Paths saved before v8.40 (no cal) put point k at t0 + k.
 export function pathOf(proj, savedAt) {
   if (!proj || !Array.isArray(proj.values) || !proj.values.length) return null;
-  return { t0: +fracYear(savedAt).toFixed(4), y0: proj.years[0],
+  const y0 = proj.years[0], cal = proj.yearElapsed != null;
+  const t0 = cal ? y0 + proj.yearElapsed : fracYear(savedAt);
+  return { t0: +t0.toFixed(4), y0, ...(cal ? { cal: 1 } : {}),
            v: proj.values.map(x => Math.round((x || 0) / PATH_ROUND) * PATH_ROUND) };
+}
+
+// The date (fractional year) of point k of a path.
+export function posOf(path, k) {
+  return path.cal ? (k === 0 ? path.t0 : path.y0 + k) : path.t0 + k;
 }
 
 // The plan version: picked id (if it still exists and has paths), else the latest
@@ -36,14 +54,17 @@ export function pickPlan(versions, planId) {
   return ye.length ? ye[ye.length - 1] : withPath[withPath.length - 1];
 }
 
-// Net worth the plan expected at fractional year t (linear between yearly points);
+// Net worth the plan expected at fractional year t (linear between its points);
 // null outside the path.
 export function expectedAt(path, t) {
   if (!path || !path.v.length) return null;
-  const x = t - path.t0;
-  if (x < 0 || x > path.v.length - 1) return null;
-  const k = Math.floor(x), f = x - k;
-  return k + 1 < path.v.length ? path.v[k] + f * (path.v[k + 1] - path.v[k]) : path.v[k];
+  const v = path.v, last = v.length - 1;
+  if (t < posOf(path, 0) || t > posOf(path, last)) return null;
+  for (let k = 0; k < last; k++) {
+    const a = posOf(path, k), b = posOf(path, k + 1);
+    if (t <= b) return b > a ? v[k] + (t - a)/(b - a)*(v[k + 1] - v[k]) : v[k + 1];
+  }
+  return v[last];
 }
 
 // Today against the plan: the € gap (now − expected now) and the years ahead
@@ -58,13 +79,15 @@ export function vsFrozenPlan(path, nowNW, tNow) {
   let tStar = null, open = false;
   if (nowNW <= v[0]) {
     // below where the plan started: extend its first year's slope backwards
-    const slope = v.length > 1 ? v[1] - v[0] : 0;
+    // (per year of time, so a short first segment is not read as a steep one)
+    const span = v.length > 1 ? posOf(path, 1) - posOf(path, 0) : 0;
+    const slope = span > 0 ? (v[1] - v[0]) / span : 0;
     tStar = slope > 0 ? path.t0 + (nowNW - v[0]) / slope : path.t0;
   } else {
     for (let k = 0; k + 1 < v.length; k++) {
-      if (v[k + 1] >= nowNW && v[k] < nowNW) { tStar = path.t0 + k + (nowNW - v[k]) / (v[k + 1] - v[k]); break; }
+      if (v[k + 1] >= nowNW && v[k] < nowNW) { const a = posOf(path, k), b = posOf(path, k + 1); tStar = a + (b - a)*(nowNW - v[k]) / (v[k + 1] - v[k]); break; }
     }
-    if (tStar == null) { tStar = path.t0 + v.length - 1; open = true; }
+    if (tStar == null) { tStar = posOf(path, v.length - 1); open = true; }
   }
   const years = Math.round(tStar - tNow);
   // yearsExact (v8.39.2): the same lead or lag unrounded, for the tile (owner: in years, not €)

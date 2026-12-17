@@ -179,27 +179,50 @@ test('v8.37 riskLevel: Safe under half a year of budget, Tight under 2, Risky fr
   assert.equal(riskLevel(2).label, 'Risky'); assert.equal(riskLevel(16).cls, 'err');
 });
 
-// ── v8.38: guardrail and the 90% stop age ───────────────────────────────────
-test('guardrail: no plan reference (the plan itself) → never cuts; behind plan → cuts living costs only', () => {
-  const gl = makeGl({ wdMode: 'fixed', guardCut: 0.10 }), sc = { ...scenarios[0], retAge: 45 };
-  const plan = project(sc, gl);
+// ── v8.40: guardrail (Guyton-Klinger capital preservation) and the 90% stop age ──
+// One person stopping today at 60, horizon to 90 (2056), no growth, no inflation, no
+// tax, no pension, no cash: €1,000,000 and €40,000 a year → the plan's rate is 4.0%.
+const gk = (over = {}) => ({
+  currentAge: 60, lifeExp: 90, baseYear: 2026, inflation: 0, gainFrac: 0, stockRet: 0, bondRet: 0,
+  stockAlloc: 1, bondAllocRet: 0, taxRate: 0, pensionAmt: 0, pensionAge: 67, cash: 0, cashReturn: 0,
+  windfalls: [], wdMode: 'fixed', swr: 0.04, invested: 1000000, guardCut: 0.10,
+  samPersonalNow: 40000/12, samPersonalRet: 40000/12, sharedNow: 0, sharedRet: 0, yearlyItems: 0, yearlyItemsRet: 0,
+  propRentSaved: 0, rentInJoint: true, retMult: 1, rentMoves: [], residence: null, ...over });
+const gkSc = { id: 1, retAge: 60, income: 0, hasPartner: false, hasProp: false, hasChild: false, payChanges: [] };
+
+test('guardrail (hand-computed): cut when the withdrawal rate is 20% above the first year\'s, not in the last 15 years', () => {
+  const plan = project(gkSc, gk());
   assert.ok(plan.rows.every(r => !(r.guardCut > 0)), 'the plan never cuts');
-  // a crash right after the stop: −40% stocks and bonds for 3 years, average after
-  const seq = plan.years.map((_, t) => t >= 10 && t < 13 ? { stock: -0.4, bond: -0.4 } : null);
-  const bad = project(sc, gl, { returnSeq: seq, planValues: plan.values });
-  const cut = bad.rows.filter(r => r.guardCut > 0);
-  assert.ok(cut.length > 0, 'a 17%+ shortfall vs plan triggers the cut');
-  for (const r of cut) {
-    // cut = 10% of the living part, so never more than 10% of the full budget,
-    // and the year is behind the plan by more than 1/1.2
-    assert.ok(r.guardCut <= 0.10 * r.budgetFull + 1, r.yr + ' cut ≤ 10% of budget');
-    const t = r.yr - gl.baseYear;
-    assert.ok(bad.values[t] < plan.values[t] / 1.2 + 1e-6, r.yr + ' behind plan');
+  assert.ok(Math.abs(plan.rows[0].wrNeed - 0.04) < 1e-12, 'plan rate 40,000 / 1,000,000');
+  // −30% in 2026, flat after: 1 Jan 2027 = 700,000 − 40,000 = 660,000 → rate 6.06% > 4.8%
+  const seq = plan.years.map((_, t) => t === 0 ? { stock: -0.3, bond: -0.3 } : { stock: 0, bond: 0 });
+  const bad = project(gkSc, gk(), { returnSeq: seq, guardWR0: 0.04 });
+  assert.equal(bad.rows[0].guardCut || 0, 0, '2026 starts on plan: no cut');
+  assert.equal(bad.values[1], 660000);
+  for (const r of bad.rows) {
+    const yearsLeft = 2056 - r.yr;
+    if (r.yr >= 2027 && yearsLeft >= 15) assert.equal(r.guardCut, 4000, r.yr + ': 10% of 40,000');
+    else assert.ok(!(r.guardCut > 0), r.yr + ': no cut');
   }
-  const none = project(sc, { ...gl, guardCut: 0 }, { returnSeq: seq, planValues: plan.values });
-  assert.ok(none.rows.every(r => !(r.guardCut > 0)), 'guardCut 0 = pure 4% rule');
-  // the cut keeps money in: the end is at least as good as without it
-  assert.ok(bad.finalNetWorth >= none.finalNetWorth - 1e-6);
+  // 2027..2041 cut (15 years at 36,000): 1 Jan 2042 = 660,000 − 15 × 36,000 = 120,000
+  assert.equal(bad.values[16], 120000);
+  // a rate only 10% above the first year's never triggers: −8% → 880,000, 40,000/880,000 = 4.55% < 4.8%
+  const mild = project(gkSc, gk(), { returnSeq: plan.years.map((_, t) => ({ stock: t === 0 ? -0.08 : 0, bond: t === 0 ? -0.08 : 0 })), guardWR0: 0.04 });
+  assert.ok(!(mild.rows[1].guardCut > 0), '2027: 4.55% is under the 4.8% trigger');
+  assert.equal(mild.rows[3].guardCut, 4000, '2029: 40,000 / 800,000 = 5.0% is over it');
+  // fixed costs are never cut; guardCut 0 = pure 4% rule; the cut keeps money in
+  const none = project(gkSc, gk({ guardCut: 0 }), { returnSeq: seq, guardWR0: 0.04 });
+  assert.ok(none.rows.every(r => !(r.guardCut > 0)));
+  assert.ok(bad.finalNetWorth >= none.finalNetWorth);
+});
+
+test('guardrail in Monte Carlo: the reference is the plan\'s first retirement year', () => {
+  const g = gk({ stockRet: 0.05, bondRet: 0.05 });
+  const paths = [project(gkSc, g).years.map((_, t) => ({ stock: t < 3 ? -0.25 : 0.05, bond: t < 3 ? -0.25 : 0.05 }))];
+  const r = mcRunScenario(gkSc, g, paths, {});
+  const direct = project(gkSc, g, { returnSeq: paths[0], guardWR0: project(gkSc, g).rows[0].wrNeed });
+  assert.ok(direct.rows.some(x => x.guardCut > 0));
+  assert.equal(r.bands.p50[5], direct.values[5]);
 });
 
 test('mcFindStopAge: the age found is the first from the plan age with ≤10% of histories below 90%', () => {

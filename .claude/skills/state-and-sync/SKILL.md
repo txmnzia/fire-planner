@@ -32,7 +32,7 @@ page load
                    → startPolling()
 
 applyState(data):
-  fields → DOM (with retCountry legacy migration) → wdMode radio → mc.recenter
+  fields → DOM (with retCountry legacy migration) → wdMode radio (absent since v8.38: a no-op) → mc.recenter (ignored since v8.30)
   → features[1..5] → state.ibkr* + renderHoldings() → state.nwHistory
   (normalised) + renderNwHistory() → updateAge/onWdMode/updateToggleUI
   → isSyncLoad=true; recalc(); isSyncLoad=false
@@ -60,7 +60,7 @@ Commit `829d346` is the same lesson one layer down (it concerned the old
 ```js
 { v: 1,
   fields: { <id>: "<string value>", ... },   // every id in SYNC_FIELDS, via el(id).value
-  wdMode: 'swr' | 'fixed',                   // radio group, handled explicitly
+  wdMode: 'fixed',                           // v8.38: always 'fixed' (an old 'swr' payload is ignored)
   features: { 1..5: {partner, prop, child} },// per-scenario toggles (js/state.js)
   nwHistory: [{year, val, income, spend}],   // plan-vs-actual snapshots
   mc: { recenter: true },                    // v8.30: always true (checkbox gone), kept for old builds

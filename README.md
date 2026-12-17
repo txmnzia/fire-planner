@@ -21,7 +21,7 @@ A browser-based, zero-build **Financial Independence / Retire Early** calculator
 13. [Property Model](#property-model)
 14. [Pension / State Pension](#pension--state-pension)
 15. [Windfalls](#windfalls)
-16. [Income Change (Barista FIRE)](#income-change-barista-fire)
+16. [Pay Changes](#pay-changes-v86)
 17. [The 5 Default Scenarios](#the-5-default-scenarios)
 18. [Monte Carlo Simulation](#monte-carlo-simulation)
 19. [Assumptions & Limitations](#assumptions--limitations)
@@ -30,16 +30,16 @@ A browser-based, zero-build **Financial Independence / Retire Early** calculator
 
 ## Overview
 
-The planner runs a **year-by-year simulation** from today until your life expectancy, tracking portfolio growth, withdrawals, income, spending, and all add-ons (partner, child, property). It supports two output modes:
+The planner runs a **year-by-year simulation** from today until your life expectancy, tracking portfolio growth, withdrawals, income, spending, and all add-ons (partner, child, property). It answers one question per scenario: **at what age can I stop working?**
 
-| Mode | What it answers |
-|------|----------------|
-| **Fixed Amount** | "How large does my portfolio need to be to sustain €X/month (real) until life expectancy?" — Bengen-style fixed real withdrawals, depletion possible |
-| **% of Portfolio (SWR)** | "If up to 4% of my *current* portfolio is withdrawn each year, does that income cover my budget?" — adaptive income, cannot deplete; risk = income variability |
+- **The plan** spends a fixed real budget in retirement and sells what it needs, after tax (the 4% rule as Bengen and the Trinity study defined it). Its own stop age, at average markets, is the earliest age at which the money reaches the FIRE number and lasts to your life expectancy.
+- **The risk** replays retirement over thousands of market histories (Monte Carlo). The stop age shown is the earliest age at which at most 1 history in 10 runs short (v8.38).
+
+Since v8.38 this is the only withdrawal logic: the "% of portfolio" mode was removed.
 
 Five parallel scenarios (A–E) are computed simultaneously for side-by-side comparison.
 
-An in-app **Explanation** tab (5th tab) turns a chosen scenario into a plain-language story. It opens with a one-sentence lede and headline stat tiles (retirement age, the monthly budget in **today's money** next to what the household spends now, and the funded / lasts-until verdict), then draws the journey on a **visual timeline** — phase segments (Building → Bridge years → Pension years) with every life event marked on it. Each phase gets a "chapter" card: a lifestyle meter comparing the phase's monthly budget (deflated to today's €) against current spending, a funding-mix bar (portfolio draw / pensions / partner salary, same colours as the Revenue & Costs chart), portfolio start/end figures, and a chronological list of everything that changes in that phase (coast point, salary change, home purchase and mortgage payoff, child costs starting/ending, partner retirement and pensions, windfalls, depletion). A final section grounds the FIRE jargon in the scenario's own arithmetic — the FIRE number decomposed step by step, the SWR as a pot→monthly-income ladder, the coast number vs today's balance, a first retirement year replayed with a −30% crash, the same lifestyle priced at three future dates, and the tax gross-up on selling. Life-event impacts are quantified by re-running the engine with the feature off and diffing; all other figures come from the same `computeCardMetrics()` source as the scenario cards and the engine's own per-year rows — the tab never re-derives a number, and converting a nominal figure to today's € is one shared display helper. Only the withdrawal strategy in use is shown (funded-vs-short framing in % mode, survival framing in fixed mode).
+An in-app **Explanation** tab (5th tab) turns a chosen scenario into a plain-language story. It opens with a one-sentence lede and headline stat tiles (retirement age, the monthly budget in **today's money** next to what the household spends now, and the funded / lasts-until verdict), then draws the journey on a **visual timeline** — phase segments (Building → Bridge years → Pension years) with every life event marked on it. Each phase gets a "chapter" card: a lifestyle meter comparing the phase's monthly budget (deflated to today's €) against current spending, a funding-mix bar (portfolio draw / pensions / partner salary, same colours as the Revenue & Costs chart), portfolio start/end figures, and a chronological list of everything that changes in that phase (coast point, salary change, home purchase and mortgage payoff, child costs starting/ending, partner retirement and pensions, windfalls, depletion). A final section grounds the FIRE jargon in the scenario's own arithmetic — the FIRE number decomposed step by step, the SWR as a pot→monthly-income ladder, the coast number vs today's balance, a first retirement year replayed with a −30% crash, the same lifestyle priced at three future dates, and the tax gross-up on selling. Life-event impacts are quantified by re-running the engine with the feature off and diffing; all other figures come from the same `computeCardMetrics()` source as the scenario cards and the engine's own per-year rows — the tab never re-derives a number, and converting a nominal figure to today's € is one shared display helper. 
 
 ---
 
@@ -181,7 +181,7 @@ once by `js/spendMigration.js` (see [Partner Model](#partner-model)).
 
 **How buying counts (v8.13).** `mortgageSchedule` gives the payment while the rate is
 fixed and, with a rate after, the payment on the balance left over the remaining years
-(`mortgagePaymentAt(gl, yr)`; still a cost that ends, set aside at PV in % mode).
+(`mortgagePaymentAt(gl, yr)`).
 Ownership charges are a lifelong housing cost (`ownershipAnnual`; not scaled by cost of
 living). Your part of the down payment and buying costs is `purchaseCostFor` (minus her
 share with her). The grid's **Home equity when you stop** row = price growing with
@@ -209,132 +209,69 @@ own leave (`partnerIncomeAt(yr, gl, draw, sc)`, `twoPersonCost`).
 
 ## Withdrawal Modes
 
-> **v8.38 (owner): one withdrawal logic, the 4% rule's.** The "% of portfolio" mode is
-> gone: every scenario spends a fixed real budget and sells what is needed (Bengen /
-> Trinity), with a **bad-year guardrail** (`guardCut`, default 10%): in a simulated
-> history whose money is more than ~17% behind the plan's own path that year (the
-> withdrawal rate 20% above the plan's, Guyton-Klinger), living costs are cut by
-> `guardCut`; mortgage, child, ownership and health are never cut. The plan itself
-> assumes average years and never cuts. A saved `wdMode: 'swr'` is ignored. The
-> % mode sections below are kept as history; the engine branch is no longer reached.
->
-> **Stop age at 90% confidence (v8.38, issue #22).** The plan's stop age (fixed-mode
-> DCF, average markets) is only a starting point. The Results use the earliest age
-> from it, up to 75, at which **at most 1 market history in 10 has a year below 90% of
-> budget** (`mcFindStopAge`, bisection, full set of histories, in the worker). The
-> tile shows that age with the average-markets age under it; until it arrives the
-> average-markets age is shown, dimmed. The **FIRE number** shown is then the
-> portfolio the plan has at that age (what it takes to stop then with 90% confidence),
-> with its **year-1 withdrawal rate** (gross sale ÷ that portfolio) to compare with the
-> 4% rule; "Progress today" and the chart's target line use it.
+**One withdrawal logic since v8.38 (owner): the 4% rule's.** Every retirement year
+spends a fixed real budget (your costs in that year, inflation-adjusted) and sells what
+the portfolio must provide after pensions, grossed up for tax on the gain part. Income
+beyond the budget is reinvested. The "% of portfolio" mode is gone; a saved
+`wdMode: 'swr'` is ignored, and its engine branch is no longer reached.
 
-### Fixed Amount Mode (`wdMode = "fixed"`)
+The budget is built from the same inputs as today's costs: your own spending, your
+part of the joint account (with the partner: what is left after her share), yearly
+items, the % change once you stop, health insurance until the first state pension,
+child costs, the loan and ownership charges, less the rent a purchase saves
+(details per topic below; `budget` in `project()`'s retirement branch).
 
-You specify **monthly spending in retirement** (`spendRet`). The calculator computes how large your portfolio must be to fund that spending from retirement age until life expectancy, accounting for:
+**Bad-year guardrail (`guardCut`, default 10%; v8.40, audit 2026-12-17 F2).** In a
+simulated history, when this year's **withdrawal rate** (the net need from the
+portfolio, budget − pensions, without a one-off purchase, over the money at the start
+of the year) is **more than 20% above the plan's rate in its first retirement year**,
+living costs that year are cut by `guardCut`. Mortgage, child, ownership and health are
+never cut, and nothing is cut in the **last 15 years** of the plan. This is
+Guyton-Klinger's capital-preservation rule, one capped step. The plan itself assumes
+average years and never cuts. (v8.38 to v8.39 compared the money with the plan's
+growing path instead, which cut in about a third of all retirement years.)
 
-- Inflation growth of spending
-- State pension reducing the required portfolio draw
-- Partner pension (if enabled)
-- Capital gains tax on withdrawals
-- Child costs that continue into retirement (if enabled)
-- Property mortgage / rent savings (if enabled)
-
-### % of Portfolio Mode (`wdMode = "swr"`)
-
-You specify a **withdrawal rate** (e.g., 4%). Each retirement year, `SWR% × current
-portfolio` is *available* for withdrawal; the engine actually sells only what the
-year's budget needs after other income (pensions, partner salary, rent savings), so
-gains are not realised — and taxed — unnecessarily. Income beyond the budget from
-pensions/partner salary is reinvested.
-
-> **Important:** this is a **%-of-current-portfolio strategy**, *not* the classic
-> Bengen/Trinity "4% rule" (which withdraws 4% of the *retirement-date* portfolio
-> and then inflation-adjusts that fixed amount). A %-of-portfolio draw can never
-> fully deplete the portfolio — its risk shows up as **income variability**
-> instead. That is why the scenario cards headline **budget adequacy**
-> (✓ Funded / × Short) rather than a survival chip, and why Monte Carlo
-> reports funding ratios in this mode. For Bengen-style fixed-real withdrawals
-> with genuine depletion risk, use **Fixed Amount** mode.
-
-The scenario card compares your **effective monthly income** at retirement
-(after capital-gains tax, plus pensions and partner salary where active) with the
-**lifelong part of the year-one budget** (spending × partner multiplier − rent
-saved, inflation-adjusted). Since v8.2, costs that end (child costs, mortgage
-payments) are not part of that comparison: they are covered by a set-aside (see
-"Costs that end" below), so the SWR income is computed on the portfolio minus
-that set-aside.
+**Stop age at 90% confidence (v8.38, issue #22).** The plan's stop age (average
+markets) is only a starting point. The Results use the earliest age from it, up to 75,
+at which **at most 1 market history in 10 has a year below 90% of budget**
+(`mcFindStopAge`, bisection, full set of histories, in the worker). With a fixed budget
+a year can only fall that short once portfolio and cash have both run out, so this is
+the age at which at most 1 history in 10 runs out of money before your life
+expectancy. The tile shows that age with the average-markets age under it; until it
+arrives the average-markets age is shown, dimmed. The **FIRE number** shown is then the
+portfolio the plan has at that age, with its **year-1 withdrawal rate** (gross sale ÷
+that portfolio) to compare with the 4% rule; "Progress today" and the chart's target
+line use it.
 
 ---
 
 ## FIRE Number Calculation
 
-### % of Portfolio Mode Formula
+Two FIRE numbers exist:
 
-Two numbers are computed; the **conservative** one is the headline (chart line,
-Coast Number, on-track check), the **adjusted** one is shown alongside it on the
-scenario card.
+- **The DCF number** (`proj.fireTarget`, `computeFireTarget()`): the portfolio needed
+  at the stop age to pay every future year's net need until life expectancy at average
+  returns. It sets the **average-markets** stop age, the Explanation tab and the
+  saved versions' "fire" figure.
+- **The 90% number** (`fire90`, `with90()` in `js/ui/cards.js`): the portfolio the plan
+  has at the **90% stop age**. The tiles, "Progress today" and the chart show this one
+  once the Monte Carlo search has answered (the DCF number until then).
 
-```
-Year-One Budget = Retirement Spending × partnerMult
-                + Child Costs (if dependent at retirement)
-                + Mortgage (if active at retirement) − Rent Saved
-                                    ...all inflation-adjusted to retirement date
+### The DCF number
 
-Lifelong Budget = Year-One Budget − costs that end in that year (child, mortgage)
-Set-aside       = Σ over the remaining years of (child costs + mortgage payments)
-                  × TaxMult / (1 + r)^(k+1)          r = portfolio return at retirement
-
-FIRE Number (headline) = max(0, Lifelong Budget − pensions already flowing at retirement)
-                         × TaxMult / SWR rate  +  Set-aside
-
-FIRE Number (adjusted) = headline − PV(state pension starting later)
-                                  − PV(partner pension starting later)
-                                  − PV(partner salary until partner retires)
-With the partner (v8.19): if the adjusted number is HIGHER (her share falls later),
-it becomes the headline (stricter rule, see "Your FIRE number with a partner").
-```
-
-**Costs that end (v8.2).** Child costs and mortgage payments stop at a known
-year. Until v8.2 the headline priced the whole year-one budget × 1/SWR, so a
-mortgage with one year left counted as a cost for life (×25 at 4%) and the FIRE
-number fell off a cliff the year it ended (a scenario could not be funded until
-the payoff year, then showed a margin of several hundred thousand). Now only the
-lifelong part gets the SWR multiple and the costs that end are **set aside at
-their present value over their remaining years** (`tempCostPV()` in
-`js/engine.js`; your share of them with a partner). The projection pays
-them **in full** on top of the capped SWR draw (`rows[].tempCost`), so in % mode
-the portfolio *can* now run short during those years if it was too small; that
-flows through the usual deficit chain (`infeasibleYear`). Fixed mode is unchanged (its DCF already prices every year).
-
-`TaxMult = 1 / (1 − gainFrac_at_retirement × taxRate)` grosses the target up so
-that the **after-tax** proceeds of the SWR draw cover the budget — a portfolio
-equal to the target really delivers the budget, net of capital-gains tax. The
-gain fraction used is the one the projection **tracks to your retirement date**,
-not today's.
-
-The headline deliberately gives **no credit** for income that hasn't started yet
-(pensions at 67 when you retire at 45, or a partner's remaining working years) —
-those appear only in the adjusted number, so you can see both the safe target
-and the realistic one.
-
-**Example:** Retire in 10 years, spend €2,500/month, pension €700/month starting
-at 67 (i.e. *after* retirement), 2% inflation, 4% SWR, 30% tax on a 50% gain
-fraction at retirement (TaxMult ≈ 1.176):
-- Inflated budget: €2,500 × 1.02¹⁰ × 12 = €36,570/year
-- Headline FIRE Number: €36,570 × 1.176 / 0.04 = **€1,075,000** (pension not yet flowing → no offset)
-- Adjusted FIRE Number: headline − PV(pension from 67) — shown as the secondary figure
-
-### Fixed Amount (DCF) Mode Formula
-
-Uses present-value annuity calculations. The FIRE number equals the portfolio needed to fund all future net cash flows, discounted at the portfolio return rate:
+The FIRE number equals the portfolio needed to fund every future year's net need,
+discounted at the portfolio return at the stop age (`rFrom`):
 
 ```
-FIRE Number = PV(spending, pre-pension) + PV(spending - pension, post-pension)
-            + PV(child costs)
-            + PV(property net costs)
-            − PV(partner pension credit)
-            − PV(partner salary credit, until partner's retirement age)
+alone:    need_k = max(0, spending_k − pensions_k) + health_k + child_k + loan_k + ownership_k − rentSaved_k
+partner:  need_k = max(0, your self-funded cost_k − pensions_k)   (selfFundedCost: her share of the
+                                                                     shared costs follows both incomes)
+FIRE Number = Σ_k need_k × TaxMult(k) / (1 + r)^(k+1)  +  a home bought at or after the stop, discounted
 ```
+
+Her salary and pension are never your income: with the partner they only lower your
+share of the shared costs. Windfalls are not credited (they raise the projection, not
+the target).
 
 **Since v8.5 the sum is taken year by year**, because the tax gross-up is not
 constant. Selling proportionally keeps the portfolio's gain fraction, but every
@@ -343,15 +280,14 @@ into retirement is taxed on a larger share:
 
 ```
 g(k)       = 1 − (1 − g_ret) / (1 + r)^(k+1)          g_ret = gain fraction at retirement
-TaxMult(k) = 1 / (1 − g(k) × taxRate)                (taxMultAfter() in js/engine.js)
-FIRE Number = Σ_k  net cash need(k) × TaxMult(k) / (1 + r)^(k+1)  (+ purchase in retirement)
+TaxMult(k) = 1 / (1 − g(k) × taxRate(year))          (v8.11: the rate where you live that year)
 ```
 
 The old constant `TaxMult(g_ret)` understated the target: in the 192-household test
 set, 96 stop ages looked funded (net worth up to 14.7% above the target) and still
 ran out of money; with the rising gain fraction none does beyond a 2% margin. With
 the tax held flat the year-by-year sum equals the closed form below to the euro
-(tested). The fixed-mode target with a partner uses the same rising gross-up.
+(tested).
 
 The **annuity PV formula** (the pre-v8.5 closed form, kept for that equivalence test) is:
 
@@ -359,87 +295,66 @@ The **annuity PV formula** (the pre-v8.5 closed form, kept for that equivalence 
 PV(C, r, g, n) = C × [1 − ((1+g)/(1+r))^n] / (r − g)
 ```
 
-Where:
-- `C` = initial annual cash flow
-- `r` = portfolio discount rate (from glide path at retirement age)
-- `g` = inflation rate (spending grows with inflation)
-- `n` = number of years
+The gain fraction at retirement is the one the projection **tracks to your stop
+date** (contributions raise cost basis, growth raises the gain share), typically far
+higher than today's; using today's would understate the target.
 
-**Tax multiplier** is applied to all spending to convert after-tax needs to pre-tax withdrawal amounts:
-
-```
-Tax Multiplier = 1 / (1 − gainFrac_at_retirement × taxRate)
-```
-
-This accounts for the fact that withdrawals trigger capital gains tax on the gain
-portion. The gain fraction is the one the projection **tracks to your retirement
-date** (contributions raise cost basis, growth raises the gain share), which is
-typically far higher than today's — using today's would understate the target.
+**Stopping in the current year.** If the stop age is your age today, the DCF still
+counts the first year as a full year, while the projection only has the part of the
+year left (v8.40). The DCF number is then slightly high, which only makes stopping
+today look harder than it is.
 
 ---
 
 ## Year-by-Year Projection
 
-Each year of the simulation computes:
+Each row is one calendar year. `values` are the money at the **start** of the year;
+every flow happens at its end, after the year's growth.
+
+**The first year runs from today (v8.40, audit 2026-12-17 F1).** "Today" is the date of
+the portfolio figure: the end date of the last IBKR statement, else the day you open
+the app (`gl.yearElapsed`, the part of `baseYear` already behind you). The first row
+only adds what is still ahead: growth `(1 + r)^(1 − yearElapsed) − 1`, and pay,
+spending, child, loan, ownership, rent saved, pensions and the budget × `(1 −
+yearElapsed)`. One-off events (a purchase, a windfall) count in full. Every later row
+is a full year from 1 January. Before v8.40 the first row always added a full year,
+so late in the year a year of growth and savings that had already happened was counted
+twice (up to a year too early on every stop age). The German yearly fund tax is owed
+for the whole first year, on an estimate of the 1 January value.
 
 ### Accumulation Phase (before retirement)
 
 ```
-Net Flow = Income − Spending − Child Costs − Mortgage + Rent Savings − Purchase Costs
-Portfolio(t+1) = Portfolio(t) × (1 + r(age)) + Net Flow + Windfall
+alone:    Net Flow = Pay − Spending − Child − Loan − Ownership + Rent Saved − Purchase
+partner:  Net Flow = Pay − (your own + shared − her contribution) − your part of the purchase
+Portfolio(t+1) = Portfolio(t) × (1 + r) + Windfall − Fund tax + Net Flow     (r: glide path)
 ```
 
-Income includes:
-- Your salary (inflation-adjusted, with optional income change)
-- Partner income (inflation-adjusted, until the *partner* retires — this continues
-  into your own retirement if the partner works longer; set `partnerBirthYear`
-  if your partner's age differs from yours)
-- Partner pension (once partner reaches pension age)
-- Parental leave income adjustment in child's birth year (inflation-adjusted)
-
-If a year's deficit exceeds the portfolio (e.g. a property down payment), the
-remainder is drawn from **cash savings**; if cash runs out too, the scenario card
-shows an **⚠ Underfunded** warning for that year instead of silently writing the
-shortfall off.
-
-Spending includes:
-- `spendNow × inflation × partnerMult` (if partner enabled)
-- Child costs (inflation-adjusted, for child years 0 to `childCostUntilAge`)
-- Mortgage payments (flat, if property enabled)
-- Less rent savings (growing with inflation, if property enabled)
+- Pay: your take-home, or the latest planned pay change that applies; in the child's
+  birth year your parental leave months at your leave pay.
+- Spending alone: your own + 70% of the joint account and yearly items + 70% of the
+  rent that year (`soloSpend`).
+- With the partner: her contribution is her share of the shared costs (what she pays
+  in today while both pays are today's; else both incomes pro rata, `twoPersonCost`).
+- A negative net flow is a sale and pays tax on its gain part. If it exceeds the
+  portfolio, the rest comes from cash; if cash runs out too, the year is flagged
+  **⚠ Underfunded** instead of being written off.
 
 ### Retirement Phase
 
-Both modes first compute the year's full budget and non-portfolio income:
-
 ```
-Budget      = Inflated Retirement Spending × partnerMult
-            + Child Costs (if still applicable)
-            + Mortgage (if still active) − Rent Savings
-Other Income = State Pension + Partner Pension + Partner Salary (while partner still works)
-```
-
-**% of Portfolio Mode:**
-```
-Available Gross = Portfolio × SWR rate
-Needed Gross    = max(0, Budget − Other Income) / (1 − currentGainFrac × taxRate)
-Gross Withdrawal = min(Available, Needed)  (+ any one-time property purchase, grossed up)
-Portfolio(t+1)  = Portfolio(t) × (1 + r(age)) + Windfall − Gross + Surplus
-```
-Only what the budget needs is sold (no needless tax); `Surplus` (other income
-beyond the budget) is reinvested. The adequacy metrics still compare the **full**
-available draw against the budget.
-
-**Fixed Amount Mode:**
-```
-Need = Budget + Purchase Cost − Other Income
-if Need > 0:  Gross Withdrawal = Need / (1 − currentGainFrac × taxRate)
-else:         no withdrawal; the surplus income is reinvested (added to cost basis)
-Portfolio(t+1) = Portfolio(t) × (1 + r(age)) + Windfall − Gross + Surplus
+Budget  = your costs that year (as above, retirement values: spending × the % change
+          once you stop, + health until the first state pension)
+Need    = Budget − guardrail cut (Monte Carlo only) + Purchase − Pensions
+Need > 0: Gross sale = Need / (1 − gainFrac_now × taxRate(year))
+Need ≤ 0: nothing sold; the surplus is reinvested and added to cost basis
+Portfolio(t+1) = Portfolio(t) × (1 + r) + Windfall − Fund tax − Gross sale + Surplus
 ```
 
-If the portfolio is exhausted, remaining withdrawals come from cash savings. When
-both are zero, the plan is depleted (an **⚠ Underfunded** row flags the year).
+If the portfolio is exhausted, the rest comes from cash; when both are empty the year's
+unpaid part is the **shortfall** (`row.shortfall`), and the first such year is
+`infeasibleYear` (**⚠ Underfunded**). Pensions are your own (net of social charges,
+indexed to inflation from today); her income is never your income.
 
 ---
 
@@ -454,14 +369,17 @@ Inflation Factor at year t = (1 + inflation_rate)^t
 Applied to:
 | Item | Applied in |
 |------|-----------|
-| Your income | Accumulation phase |
-| Partner income | Accumulation phase |
-| Retirement spending | Both phases |
-| State pension | Retirement phase |
-| Partner pension | When active |
-| Child costs | During child years |
-| Rent saved | After property purchase |
-| Windfall-adjusted FIRE targets | DCF calculations |
+| Your pay and planned pay changes | Accumulation phase |
+| Your spending, joint account, yearly items | Both phases |
+| Her pay and pension (for her share of the shared costs) | While she is in the scenario |
+| State pensions | From their start ages |
+| Child costs and child benefit | During child years |
+| Rent, rent saved, ownership charges | Every year / after a purchase |
+| Health insurance once you stop | Until the first state pension |
+| Purchase price (today's money) | Raised to the purchase year |
+
+Windfalls are typed in nominal € of their year and are not inflated. The loan payment
+is flat in nominal terms.
 
 **Key assumption:** All real amounts are entered in **today's money**. The calculator converts them to **nominal (future) money** by applying inflation, then discounts back to present value where needed.
 
@@ -546,42 +464,13 @@ are treated like equity funds; distributions are not modelled separately.
 
 ---
 
-### Funded means every year (% mode, v8.25)
-
-A stop age is funded in % mode when the card's first-year income covers the first-year
-budget **and** no later retirement year of the deterministic projection falls short:
-`swrIncome ≥ swrTarget` (0.1% rounding tolerance) for every row from the stop year on
-(`computeCardMetrics`: `m.shortYear`; audit 2026-11 F3). With no returns a % draw
-shrinks the portfolio every year:
-
-```
-e.g. 0% returns, 2,000/month, start 300k, saving 24k/yr: funded at a when the last year
-(age 90) still has 4% × portfolio ≥ 24k: 300k + 24k(a − 35) − 24k(90 − a) ≥ 600k → a = 69
-(the first-year rule alone said 48). With 4% returns: 900k × 1.04^n − 600k ≥ 600k → 43.
-```
-
-### The reserve for costs that end (% mode, v8.24)
-
-The FIRE number sets aside, at present value, the costs that end (child costs, the
-loan) **and a home bought after you stop** (`purchasePV`, audit F6), each grossed up
-with the rising gain fraction (`risingTaxMult`, audit F5; the same rule as fixed mode).
-In the projection this reserve follows a schedule fixed when retirement starts
-(`setAsideSchedule`: at the start of each year, the present value of those costs from
-that year on, capped at the portfolio). The sustainable draw (`swrIncome`, Monte Carlo's
-funding ratio) is SWR × (portfolio − reserve), never on the reserve (audit F4), and
-with the partner your share-income is pension + that draw + the costs that end paid that
-year — the income `selfFundedCost` assumes at the target, so at the FIRE number the
-first retirement row's budget equals `yearOneBudget` (audit F2; tested).
-
-```
-e.g. 300,000 reserve, 500,000 portfolio, 4%: draw available = 4% × 200,000 = 8,000
-     (before v8.24: 4% × 500,000 = 20,000, which counted the reserve twice)
-```
+### Your cost in a year
 
 Your cost in any year is one definition, `rowCost(row)` = spending + child + loan +
-ownership − rent saved − her contribution; the year table shows every one of those rows
-(her contribution whenever she is in the scenario, ownership + upkeep, the reserve), so
-income − cost − purchase = net flow is visible.
+ownership − rent saved − her contribution; the year table shows every one of those
+rows, so income − cost − purchase = net flow is visible. (The % mode rules of v8.24 to
+v8.37, "funded means every year" and the reserve for costs that end, were removed with
+the mode in v8.38.)
 
 ---
 
@@ -617,7 +506,8 @@ The Coast Number is the **minimum portfolio you need today** such that — even 
 
 ```
 growthFactor = ∏ (1 + portReturnAt(age)) for each year from now to retirement
-CoastNumber  = FIRE Number / growthFactor
+               (the first factor to the power of the part of the year left, v8.40)
+CoastNumber  = DCF FIRE Number / growthFactor
 ```
 
 **Coasting** status is shown if your current portfolio (investments + cash) ≥ Coast Number.
@@ -653,13 +543,15 @@ Scenarios tab models life events only: what each scenario gives is shown once, o
 **Stop ages are automatic (v8.1).** There is no stop-age input: each scenario stops
 at its **earliest funded age**. `earliestStopAge()` in `js/ui/cards.js` projects
 every age from max(30, current age) to min(75, life expectancy − 1) and keeps the
-first where `isFunded()` holds: the card verdict (% mode: income covers the
-year-one budget; fixed mode: net worth at stop ≥ FIRE number) **and** the money
-lasts (no infeasible year, no depletion before life expectancy). With the
+first where `isFunded()` holds: net worth at stop ≥ the DCF FIRE number **and** the
+money lasts (no infeasible year, no depletion before life expectancy). That is the
+**average-markets age**; the Monte Carlo search then moves it to the 90% age (see
+Withdrawal Modes). With the
 partner on, "funded" means **your** costs are covered while she keeps working to
 her own stop age. A scenario with a missing input is not searched. No funded age → "not by 75",
-shown at 75. `withStopAges()` runs once in `recalc()` and Monte Carlo reuses those
-scenarios (`state.lastScenarios`), so every view shows the same age. The old `s{n}_ret` values stay saved (hidden) for
+shown at 75. `withStopAges()` runs once in `recalc()` (`state.lastDetStops`); the Monte Carlo
+search starts from those ages and `withConfidenceAges()` applies its answer, so every
+view shows the same age. The old `s{n}_ret` values stay saved (hidden) for
 older builds.
 
 Results tile rows (v8.33: the owner's choice of FIRE metrics; each row once):
@@ -668,11 +560,10 @@ Results tile rows (v8.33: the owner's choice of FIRE metrics; each row once):
 |---|---|---|
 | Stop year | v8.38/39: the year of the 90% stop age (earliest age with ≤ 1 history in 10 below 90% of budget; the age is in the chip); under it, the average-markets age | `mcFindStopAge()` via `withConfidenceAges()` |
 | Chip | v8.39: **{age} yo**, the 90% stop age (dimmed while it is worked out); × Not by 75 when no age up to 75 passes; ⚠ Missing input. The v8.37 Safe / Tight / Risky verdict was removed: at a 90% stop age it read the same on every tile | `renderSummaryTiles()` |
-| Stop age | earliest funded age · its year; "not by 75" in red | `earliestStopAge()` |
 | vs Plan tag | next to the age label (v8.39.3): ▲ / ▼ years ahead/behind the saved plan, to 0.1 y; "on plan"; only with a plan | `vsPlanCell()` ← `computeCardMetrics().vsPlanExact` |
-| FIRE Number | portfolio needed at the stop age (% mode: also the lower figure crediting pensions) | `proj.fireTarget` via `fireNumCell()` |
+| FIRE Number | the portfolio the plan has at the 90% age, "withdraws x% in year 1" (the DCF number while the 90% age is worked out) | `m.fireShown`, `m.wr90` via `fireNumCell()` |
 | NW at stop | portfolio + cash + **home equity** at the stop age (scenarios that buy: "incl. home €x"). Context only: the FIRE number is compared with the portfolio | `computeCardMetrics().netWorthAtStop` |
-| Progress today | today's holdings ÷ FIRE number deflated to today's money (`fireTarget / (1+inflation)^(stop age − age)`); fixed mode counts cash, % mode leaves it out, as the verdict does | `computeCardMetrics().progressNow` |
+| Progress today | today's holdings (portfolio + cash) ÷ the FIRE number shown, deflated to today's money (`fireShown / (1+inflation)^(stop age − age)`) | `computeCardMetrics().progressNow` |
 | ⚠ Underfunded | savings exhausted before the stop (only then) | `computeCardMetrics().infeasibleYear` |
 | Money lasts | "runs out at {age}", only when it does not reach life expectancy | `computeCardMetrics().depletionYear` |
 | Falls below 90% · Gap in such a year · Bad case (1 in 10) | Monte Carlo risk rows | `mcRiskStats()` via `mcHeadlineHTML()` |
@@ -683,10 +574,6 @@ all ("—" where it does not apply), each row is one line, and a sub-line ("w/ p
 
 Progress depends on the scenario: a later stop age has a smaller FIRE number in
 today's money, so the same holdings show as more progress.
-
-A large margin usually means a cost that ends soon after an earlier age (a
-mortgage's last year, a child's last dependent year) kept that earlier age from
-being funded: in % mode the FIRE number prices the year-one budget as permanent.
 
 (The Household FIRE row was removed in v8.8.) The tile figures come from
 `scenarioGridResults()` in `js/ui/cards.js`, which only formats `computeCardMetrics()`.
@@ -702,62 +589,20 @@ columns show "⚠ Missing input" and "—", and a red banner under the tabs name
 field with a Fix button that jumps to it. Every (i) button opens its explanation in a bubble on tap
 or click (and on mouse hover); the text is the button's `title` in `index.html`.
 
-### Monthly income vs target (Results tiles)
-
-Each Results summary tile shows:
-
-```
-Monthly Income: €3,100/mo  / €3,800 target
-```
-
-- **Monthly Income** = total effective monthly income at retirement date, including:
-  - Portfolio SWR withdrawal (post capital gains tax, at the gain fraction
-    **tracked to retirement**)
-  - State pension (if retirement age ≥ pension age), inflation-adjusted
-  - Partner pension (if enabled and partner is at pension age), inflation-adjusted
-  - Partner salary (if enabled and partner is still working), inflation-adjusted
-
-- **Target** = the lifelong part of the year-one budget at retirement date:
-  - Base retirement spending × partner multiplier (if enabled) × inflation factor
-  - Minus rent saved (if property enabled and bought)
-  - Child costs and mortgage payments are not in the target: they are paid from
-    the set-aside, which is subtracted from the portfolio before the SWR income
-    is computed (v8.2)
-
-**Green** = income ≥ target. **Red** = income < target. The chip shows
-**✓ Funded / × Short** accordingly.
-
-The comparison uses **inflation-adjusted future values** (not today's money), so both sides are on equal footing.
-
-### Formula
-
-```
-inflAtRet = (1 + inflation)^years_to_retirement
-
-SWR Portfolio Income = investedPortfolio × SWR × (1 − gainFrac_at_ret × taxRate) / 12
-
-Pension Income at Ret  = pensionAmt × inflAtRet       (if retAge ≥ pensionAge)
-Partner Pension at Ret = partnerPension × inflAtRet   (if enabled and partner at pension age)
-Partner Salary at Ret  = partnerInc × inflAtRet       (if enabled and partner still working)
-
-Total Monthly Income = SWR Portfolio Income + Pension + Partner Pension + Partner Salary
-
-Target Monthly = yearOneBudget(retAge) / 12
-```
-
 ### vs Plan (years ahead/behind)
 
 **v8.20: against a frozen plan.** Every saved version keeps, per scenario, the
-net-worth path its projection expected (`results[i].path = {t0, y0, v}`: start-of-year
-values rounded to €100; `js/planVsActual.js`). "The plan" is the version picked with
+net-worth path its projection expected (`results[i].path = {t0, y0, v, cal}`: values
+rounded to €100; `js/planVsActual.js`). "The plan" is the version picked with
 **Use as plan** in the update log, else the latest year-end close, else the latest
 version. Today's net worth (IBKR + cash) is compared with that frozen path, so a later
 change of assumptions never moves the plan:
 
 ```
-expected(today) = linear between the path's yearly points, point k at t0 + k
-                  (t0 = the save moment as a fractional year: the engine's first year
-                   starts "today")
+expected(today) = linear between the path's points. v8.40 (cal: 1): point 0 at t0 =
+                  y0 + the part of the year behind the portfolio's date, point k ≥ 1
+                  on 1 January of y0 + k, as the projection counts them. Older paths
+                  (no cal): point k at t0 + k, t0 = the save moment
 gap             = net worth today − expected(today)
 years ahead     = round(t* − today), t* = when the path reaches today's net worth
                   (below the path's start: its first year's slope extended back;
@@ -836,32 +681,14 @@ yourCost(y)= samPersonalNow × 12 × m × infl + shared(y) × (1 − share(y))
   joint total; a scenario without her needs your own spending and a joint total (for
   the 70% rule). Otherwise the grid shows "missing", never a confident €0 target.
 
-**Your FIRE number with a partner** — the headline `fireTarget` (chart line, Coast
-number, Monte Carlo reference). Your cost is priced at the share that holds when your
+**Your FIRE number with a partner** — the DCF `fireTarget` (average-markets stop age,
+Coast number). Your cost is priced at the share that holds when your
 portfolio *equals* the target: then your sustainable draw plus pension equals your cost,
 so the share solves `c = P + S × (1 − share(herInc, c))` (closed form, `selfFundedCost`).
 
-- % of Portfolio: `max(0, yourCost(retYear) − your pension if flowing) × taxMult / SWR`
-  for the lifelong part, plus costs that end at present value (v8.2). The **adjusted**
-  number credits your later pension and later changes in her share
-  (`Σ shared(y) × (share₀ − share(y)) × taxMult / (1+r)^(k+1)`); because her share can
-  *fall* later (she stops before her pension), it can sit **above** the year-one number.
-  **Stricter rule (v8.19, owner's decision):** the headline is then the higher,
-  year-by-year number (`fireTarget = max(year-one, adjusted)`; `proj.fireTargetYearOne`
-  keeps the year-one figure, `proj.laterRise` says which won), the card reads "incl.
-  later cost rise", and a stop age counts as funded only when the portfolio at the stop
-  age also reaches that number (`computeCardMetrics`: `incomeOk` and `portRet ≥ fireTarget`).
-
-  ```
-  e.g. no returns, no inflation, no tax, SWR 4%: you 1,000 own + 2,000 shared; she earns
-  2,000 until 60, nothing until her pension of 1,000 at 70.
-  year one: c = 1,000 + 2,000 × c/(2,000 + c) → c = 2,000 → 2,000 × 12 / 4% = 600,000
-  60–69:    her share 0 → +1,000/mo × 12 × 10                              = 120,000
-  70–89:    c = 1,000 + √2,000,000, share = 1,000/(1,000 + c) → +2,000 × (0.5 − share) × 12 × 20 ≈ 99,411
-  FIRE number (headline) ≈ 819,411; saving 36,000 a year from 300,000 → stop at 50 (year-one alone: 44)
-  ```
-- Fixed: `Σₖ max(0, yourCost(y) − your pension(y)) × taxMult_k / (1+r)^(k+1)` year by
-  year to `lifeExp`, plus a retirement-era purchase cost.
+- `Σₖ max(0, yourCost(y) − your pension(y)) × taxMult_k / (1+r)^(k+1)` year by year to
+  `lifeExp`, plus a retirement-era purchase cost. (The % mode year-one rule and its
+  "stricter rule", v8.19, went with the mode in v8.38.)
 - Card note: "Assumes partner contributes X €/mo (today's €) until her age N; after
   that your cost becomes Y €/mo".
 
@@ -915,14 +742,12 @@ inflation-adjusted like every other amount (it is entered in today's money).
 
 ### Impact on FIRE Number
 
-In **Fixed Amount mode**, child costs increase the FIRE target by their present value:
+Child costs increase the FIRE target by their present value:
 
 ```
 childCostPV = PV of all inflated annual child costs from retirement date
               discounted at portfolio return rate
 ```
-
-In **SWR mode**, child costs are added to the monthly **target** shown on the scenario card.
 
 ---
 
@@ -1060,9 +885,9 @@ take-home. From your stop age until your **first** state pension (the earliest
 pension age of any country, `firstPensionAge`) it becomes a cost of its own; from the
 pension on, the pensioner insurance is inside the pension deduction above. One function,
 `healthCostAt(gl, yr)` in `js/engine.js`, gives it in nominal €/yr; it is part of your
-personal costs (never split with the partner), a **cost that ends** (set aside in % mode,
-see the reserve), counted in `yearOneBudget`, `tempCostAt`, the fixed-mode DCF and every
-projection row. Not modelled when neither field below is supplied (unit-test fixtures).
+personal costs (never split with the partner), a cost that ends at the first pension,
+counted in `yearOneBudget`, the DCF and every projection row, and never cut by the
+bad-year guardrail. Not modelled when neither field below is supplied (unit-test fixtures).
 
 ```
 health(yr) = monthly × 12 × (1 + inflation)^(yr − baseYear)   while stopped and age < first pension age
@@ -1090,16 +915,8 @@ Pension at future age = pensionAmt × 12 × (1 + inflation)^years
 
 ### Effect on FIRE Number
 
-**% of Portfolio mode:** pensions **already flowing at retirement** reduce the
-headline target; pensions starting later are credited only in the adjusted number:
-```
-annualFromPortfolio    = max(0, yearOneBudget − pensions active at retirement)
-FIRE Number (headline) = annualFromPortfolio × TaxMult / SWR
-FIRE Number (adjusted) = headline − PV(future pensions & partner salary)
-```
-
-**Fixed mode:** year by year (`dcfLoop`), each year's spending net of the pensions
-flowing that year (with two pensions: three periods).
+Year by year (`dcfLoop`), each year's spending net of the pensions flowing that year
+(with two pensions: three periods).
 
 This significantly reduces the required FIRE portfolio if you retire well before pension age.
 
@@ -1242,13 +1059,16 @@ default, except one that ended in the closed year or before); (3) overdue check-
 
 ## The 5 Default Scenarios
 
-| Scenario | Default Retire Age | Partner | Property | Child | Special |
-|----------|--------------------|---------|----------|-------|---------|
-| A — Early Retirement | 40 | ✗ | ✗ | ✗ | Baseline solo path |
-| B — Standard Path | 45 | ✗ | ✗ | ✗ | 5 years later |
-| C — Barista FIRE | 50 | ✗ | ✗ | ✗ | Set an income change (year + amount) for the part-time phase |
-| D — With Partner | 42 | ✓ | ✗ | ✗ | Joint income, joint spending |
-| E — Full Picture | varies | ✓ | ✓ | ✓ | All add-ons enabled |
+| Scenario | Partner | Plans (home, child, pay changes, moves) |
+|----------|---------|---------|
+| A — Early Retirement | ✗ | off until you switch them on |
+| B — Standard Path | ✗ | off |
+| C — Barista FIRE | ✗ | off (switch a pay change on for the part-time phase) |
+| D — With Partner | ✓ | off |
+| E — Everything | ✓ | off |
+
+There is no stop-age input: every scenario's stop age is found automatically (v8.1,
+90% confidence since v8.38). Plans start off everywhere (v8.18.4).
 
 You can rename scenarios and switch life events, windfalls and pay changes per scenario on the Scenarios grid; the stop age follows automatically and shows on the Results tiles.
 
@@ -1256,7 +1076,7 @@ You can rename scenarios and switch life events, windfalls and pay changes per s
 
 ## Monte Carlo Simulation
 
-Since v8.30 Monte Carlo lives on the **Results** tab (issue #21; the separate Monte Carlo tab is gone). It stress-tests every scenario against thousands of possible market histories, instead of the single deterministic average-return path used by the other tabs. It answers: *"What are the odds my portfolio actually survives — and how wide is the range of outcomes?"*
+Since v8.30 Monte Carlo lives on the **Results** tab (issue #21; the separate Monte Carlo tab is gone). It stress-tests every scenario against thousands of possible market histories, instead of the single deterministic average-return path used by the other tabs. It answers: *"If I stop at this age, how often does the money run short, by how much, and how wide is the range of outcomes?"* The same search sets the stop age itself (the 90% age).
 
 ### Method: historical block bootstrap
 
@@ -1286,7 +1106,7 @@ the other tabs. Your `stockRet` input is therefore interpreted everywhere as a
 checkbox is gone): the range must stay centred on your own plan line, and with
 raw history (stocks ≈ 9.4% compound) it drifted above it.
 
-> **Note on the data:** the embedded return arrays are *approximate* annual figures compiled from public sources, chosen to reproduce realistic year-to-year dynamics rather than exact index levels. They live in `MC_HIST_STOCK` / `MC_HIST_BOND` in `js/montecarlo.js` and can be edited to plug in your own return history (the two arrays must stay aligned by year and equal in length). **Inflation is kept deterministic** (your inflation input) in this version.
+> **Note on the data:** the embedded return arrays are *approximate* annual figures compiled from public sources, chosen to reproduce realistic year-to-year dynamics rather than exact index levels. They live in `MC_HIST_STOCK` / `MC_HIST_BOND` in `js/montecarlo.js` and can be edited to plug in your own return history (the two arrays must stay aligned by year and equal in length). **Inflation is kept deterministic** (your inflation input). Checked in the 2026-12-17 audit: bootstrapping real returns instead (history less its inflation) moves the 90% age by 0 to 1 year.
 
 ### Inputs (Changes › Assumptions)
 
@@ -1303,19 +1123,21 @@ Web Worker** (`js/mcWorker.js`), so the page never freezes. The newest inputs
 always win: a run still going when you change something is stopped and replaced.
 The scenario on screen is computed first, the other four after, all over the
 same set of histories. Until a result matches the inputs on screen it is shown
-dimmed with *Updating the range…*. If the browser cannot start a module worker,
+dimmed with *Working out the 90% stop ages…*. Each run also searches each scenario's
+90% stop age (`runConfidenceOrdered` → `mcFindStopAge`). If the browser cannot start a module worker,
 the same code runs on the page, one scenario at a time. Runs are reproducible
 (seeded RNG): identical inputs give identical results.
 
 ### Risk figures (v8.35; from the stop age since v8.36)
 
-Both withdrawal modes report the same three figures, all built on one quantity, the
-**shortfall**: the net € a year is missing to pay its budget (`row.shortfall`, engine).
-In % of portfolio mode it is the draw + pensions + partner income below the year's
-budget (`swrTarget − swrIncome`), plus anything that cannot be paid at all; in fixed
-amount mode it is what cannot be paid once portfolio and cash have run out. Each year's
-shortfall is deflated to today's money. A **short year** is one below **90%** of its
-budget (`SHORT_LIMIT`).
+Three figures, all built on one quantity, the **shortfall**: the net € a year cannot
+pay of its budget once portfolio and cash have run out (`row.shortfall`, engine). Each
+year's shortfall is deflated to today's money. A **short year** is one where the
+guardrail cut plus the unpaid part exceed **10%** of the full budget before the cut
+(`budgetFull`, `SHORT_LIMIT` = 0.9). With a fixed budget that only happens once the
+money has run out, so "Falls below 90%" is in practice the share of histories that run
+out before your life expectancy (97 to 98% of them, audit 2026-12-17 F3). A guardrail
+cut alone is never a short year.
 
 | Figure (tile row) | Definition |
 |---|---|
@@ -1357,12 +1179,12 @@ Monte Carlo reuses the exact same `project()` cash-flow engine as the other tabs
 3. **The first three tabs are deterministic** — they use constant average returns (no sequence-of-returns risk). For probabilistic sequence-risk analysis, see the shaded range and the risk rows on the Results tiles (see the [Monte Carlo Simulation](#monte-carlo-simulation) section).
 4. **Capital gains tax** is applied only on the gain fraction of each withdrawal. It does not model income tax on salary or pension.
 5. **Partner pension** is assumed to start at a fixed age and grow with inflation like the state pension.
-6. **The mortgage rate is fixed** for the entire term — no variable rate modeling.
-7. **Property value appreciation** is not modeled — only the cash-flow impact (down payment, mortgage, rent savings).
+6. **The mortgage rate** is fixed for `propFixedYears` (default: the whole term), then `propRateAfter` on the balance left (v8.13).
+7. **The home's value** grows with inflation only; its equity is shown in "NW at stop" but is never part of the portfolio or the FIRE number.
 8. **Child costs are constant in real terms** — `childCostYearly` is in today's money and grows with inflation.
-9. **Spending is constant in real terms** in retirement — you spend the same amount (inflation-adjusted) every year. No dynamic withdrawal strategy.
+9. **Spending is constant in real terms** in the plan. Only Monte Carlo histories use the bad-year guardrail (10% of living costs, Guyton-Klinger, v8.40).
 10. **Cost basis tracking** uses a simplified proportional method. It is not a substitute for actual tax advice.
-11. **% of Portfolio mode** makes `SWR% × current portfolio` available each year for the lifelong budget and sells only what it needs, plus, since v8.2, the costs that end in full — this is **not** the classic Bengen/Trinity rule (fixed real withdrawals set at retirement), and outside those temporary costs it cannot fully deplete the portfolio. Its risk is income variability, reported as budget-adequacy metrics. Use **Fixed Amount** mode for Bengen-style depletion analysis.
+11. **"Today" is the date of the portfolio figure** (v8.40): the first year only adds the part of the year still ahead. Amounts typed in today's money are read as money of `baseYear`; the year-end close raises them.
 12. **Your return inputs are compound (CAGR/geometric) returns.** The deterministic tabs compound them directly, and Monte Carlo recentering anchors the geometric mean to them, so the two views agree at the median.
 13. **Surplus income is reinvested.** In retirement, pension/partner income beyond the year's budget is added back to the portfolio (raising its cost basis) rather than discarded.
 14. **Accumulation deficits draw down cash** after the portfolio; if both run out, the year is flagged ⚠ Underfunded on the scenario card rather than silently forgiven.
@@ -1384,13 +1206,12 @@ Monte Carlo reuses the exact same `project()` cash-flow engine as the other tabs
 |---------|---------|
 | Inflation adjustment | `Amount × (1 + inflation)^years` |
 | Annuity PV | `C × [1 − ((1+g)/(1+r))^n] / (r−g)` |
-| FIRE Number (% mode, headline) | `max(0, yearOneBudget − active pensions) × TaxMult / SWR` |
-| FIRE Number (% mode, adjusted) | headline − PV(future pensions & partner salary) |
-| Coast Number | `FIRE Number / ∏(1 + r_age)` |
+| FIRE Number (DCF) | `Σ need_k × TaxMult(k) / (1+r)^(k+1)` |
+| FIRE Number (shown) | portfolio the plan has at the 90% stop age |
+| Coast Number | `DCF FIRE Number / ∏(1 + r_age)` |
 | Tax multiplier | `1 / (1 − gainFrac_at_retirement × taxRate)` |
 | Mortgage payment | `P × mr × (1+mr)^n / ((1+mr)^n − 1)` (or `P/n` at 0% rate) |
 | Your cost with a partner | `own + shared × (1 − her share)` (see Partner Model) |
-| SWR monthly income | `portfolio × SWR × (1 − gainFrac_at_ret × taxRate) / 12` |
-| Total monthly income (card) | SWR income + pension + partner pension + partner salary (all inflation-adjusted) |
-| Monthly target (card) | `yearOneBudget(retAge) / 12` |
+| Guardrail trigger | `need / money at start of year > 1.2 × the plan's first-year rate`, not in the last 15 years |
+| First year | growth `(1+r)^(1−yearElapsed) − 1`, flows × `(1 − yearElapsed)` |
 | MC recentering | `1+r' = (1+yourReturn)(1+r)/(1+geoMean(history))` |

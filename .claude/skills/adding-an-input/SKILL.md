@@ -47,7 +47,7 @@ Copy these exact patterns:
 
 Rules:
 
-- **id naming**: globals are bare camelCase (`spendRet`, `propBuyYear`);
+- **id naming**: globals are bare camelCase (`samPersonalRet`, `propBuyYear`);
   scenario fields are `s{n}_name` (`s3_chgYear`); scenario name inputs are
   `sc{n}name`; windfalls are `wf{i}_yr`/`wf{i}_amt` with `i` = 0–2. The id IS
   the persistence key — choose it once, renaming later requires a migration
@@ -57,8 +57,8 @@ Rules:
   Monte Carlo settings (`mcSims`, `mcBlock`) do the same since v8.30: recalc
   schedules the background MC run, which reads them.
 - **Dedicated handlers**: if the input needs UI work beyond recalc (the
-  `s{n}_ret` is a hidden field since v8.1 (stop ages are automatic); `updateAge(n)` remains for loading, the `wdMode` radios call
-  `onWdMode()` — both in `js/ui/controls.js`, both call `recalc()` themselves),
+  `s{n}_ret` is a hidden field since v8.1 (stop ages are automatic); `updateAge(n)` remains for loading; `onWdMode()` survives only as a recalc for old
+  callers, there is no `wdMode` radio since v8.38; both in `js/ui/controls.js`, both call `recalc()` themselves),
   write the handler in the appropriate `js/ui/` module and **add it to the
   `Object.assign(window, {...})` block in `js/main.js`** — inline `on*`
   attributes resolve against `window`, and modules don't leak globals. A
@@ -85,7 +85,7 @@ Helpers come from `js/util.js`:
   `retCountry` → `COUNTRY_TAX` in `js/inputs.js`).
 
 Unit conversions happen HERE, once: percent inputs divide by 100
-(`numVal("swr",4)/100`) — downstream code treats `gl` rates as decimals and
+(`numVal("guardCut",10)/100`) — downstream code treats `gl` rates as decimals and
 must never divide again. Money inputs are **monthly, in today's money**; the
 engine converts to annual nominal (`monthly × 12 × infl`). Both conventions
 are invariants — see `financial-invariants` (Conventions, I10).
@@ -104,7 +104,7 @@ withdrawal depended on it. The reload round-trip in step 8 is how you catch it.
 
 **Checkboxes and radios cannot go in SYNC_FIELDS** — collection reads
 `.value`, which for a checkbox is `"on"` regardless of state. Handle them
-explicitly in **both** `collectState()` and `applyState()` the way the `wdMode` radio group is (`data.wdMode` string). Non-input
+explicitly in **both** `collectState()` and `applyState()` the way the feature toggles are (`data.features`). Non-input
 state (arrays, objects) also goes through this pair — see `state-and-sync`.
 
 ## 4. Defaults — four layers, know which one you're touching
@@ -170,7 +170,8 @@ Reload round-trip, in a served browser session (`python3 -m http.server 8000`):
 3. Hard-reload. Field still shows `7.77` and results reflect it.
 4. Clear `fire_state` , reload —
    first-visit path works, field shows its intended default.
-5. Check both `wdMode` radio settings if the value feeds the engine.
+5. If the value feeds the engine, check a result from today too (`gl.yearElapsed` > 0):
+   a yearly flow must be ×w in the first year (v8.40).
 6. `node --test tests/*.test.mjs` and `for f in js/*.js js/ui/*.js; do node --check "$f"; done`.
 7. Financial input? Run the `financial-invariants` pre-merge checklist.
 
@@ -204,7 +205,7 @@ applies, which is the intended default.
 
 **js/engine.js**: subtract `gl.annualFee` wherever the blended return is
 composed — a financial change, so `financial-invariants` applies: check the
-agreement matrix, both wdModes, MC recentering, and add a hand-computed test.
+agreement matrix, the first-year weight (`gl.yearElapsed`, v8.40: a new yearly flow in the first year is ×w), MC recentering, and add a hand-computed test.
 
 **README.md**, Market Assumptions table:
 

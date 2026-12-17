@@ -1,6 +1,6 @@
-# ENGINE.md: calculation reference (v8.39.2)
+# ENGINE.md: calculation reference (v8.40)
 
-A reference for coding agents. It describes the code as it is at v8.39.1. If this file
+A reference for coding agents. It describes the code as it is at v8.40. If this file
 and the code disagree, the code wins: fix this file in the same commit (CLAUDE.md rule 8).
 Where README.md, ARCHITECTURE.md or `.claude/skills/*` disagree with the code, see the
 last section, "Known stale docs".
@@ -54,7 +54,7 @@ recalc()                    js/recalc.js
   │    ├ renderSummaryTiles(projs, gl, scenarios, stops)  → computeCardMetrics, scenarioGridResults, mcHeadlineHTML
   │    └ renderExplanation(projs, gl, scenarios)
   ├ scheduleMcRun(renderResults, min(75, lifeExp − 1))   (600 ms debounce)
-  │    └ js/mcWorker.js → runConfidenceOrdered → mcFindStopAge → mcRunScenario → project(…, {returnSeq, planValues})
+  │    └ js/mcWorker.js → runConfidenceOrdered → mcFindStopAge → mcRunScenario → project(…, {returnSeq, guardWR0})
   │         each scenario's answer → results[i] in mcTab.js → renderResults() again (no new run, no save)
   └ scheduleSave()          js/sync.js
 ```
@@ -141,15 +141,24 @@ phase = yr < retYear ? 'acc' : 'ret'
 
 - `values[i]` = portfolio + cash at the **start** of the year. The end state after the
   last year is only in `finalNetWorth` (AUDIT T4).
-- All flows happen at **year end**, after a full year of growth on the start-of-year
+- All flows happen at **year end**, after a year of growth on the start-of-year
   portfolio.
+- **The first year is a fraction (v8.40, audit 2026-12-17 F1).** `gl.yearElapsed`
+  (0..1, from `yearElapsedOf(baseYear, ibkrAsOf || today)` in `js/planVsActual.js`)
+  is the part of `baseYear` already gone. Row 0 gets the weight
+  `w = 1 − min(0.999, yearElapsed)` (1 in anchored mode or when `loopStart ≠ baseYear`):
+  growth `rY = (1+r)^w − 1`, cash `(1+cashReturn)^w − 1`, and every yearly flow of row 0
+  (income, spending, child, mortgage, ownership, rent saved, pensions, health, the
+  partner's `scaleTp`) × w. Accrued pension rights are not scaled. The Vorabpauschale
+  base uses the 1 January value `P / (1+r)^(1−w)`. Absent `yearElapsed` = 1 January, so
+  every fixture keeps full years. Output: `proj.yearElapsed`.
 - Return of the year: `r = sf·stockRet + (1−sf)·bondRet`, with the stock share `sf`
   gliding linearly from `stockAlloc` today to `1 − bondAllocRet` at `sc.retAge`, flat
   after (`portReturnAt`; inline copy in the loop). With `opts.returnSeq[t]` non-null:
   `r = sf·seq.stock + (1−sf)·seq.bond` (Monte Carlo).
 - Cash: `cash ← cash × (1 + cashReturn)` every year; it is only spent once the
   portfolio is empty.
-- Options: `returnSeq` (MC), `planValues` (MC guardrail reference), `startPort` /
+- Options: `returnSeq` (MC), `guardWR0` (MC guardrail reference, 4.4), `startPort` /
   `startYear` / `history` (anchored plan-vs-actual, `buildPlanProj`: starts from a past
   snapshot with cash 0 and past income/spending overrides).
 
@@ -206,8 +215,9 @@ alone:   annRetSpend = soloSpend(gl, true, yr) × 12 × infl + healthCostAt(gl, 
 partner: tp = twoPersonCost(yr, sc, gl, pAnn + samDrawStart, 0, true)
          budget = max(0, tp.samCost)
 row.budgetFull = budget
-guardrail (only with opts.planValues and guardCut > 0):
-  if (P_start + cash_start) < planValues[t] / GUARD_TRIGGER:      // GUARD_TRIGGER = 1.2
+row.wrNeed = max(0, budget − pAnn) / w / (P_start + cash_start)   // this year's need ÷ pot
+guardrail (only with opts.guardWR0 > 0, guardCut > 0 and endYear − yr ≥ GUARD_LAST_YEARS = 15):
+  if row.wrNeed > guardWR0 × GUARD_TRIGGER:                       // GUARD_TRIGGER = 1.2
      cut = max(0, budget − (child + mortgage + ownership + health)) × guardCut
      budget −= cut;  row.guardCut = cut
 needNet = budget + purchase − pAnn
@@ -218,10 +228,12 @@ costBasis × (1 − gross/pag);  surplus > 0: P += surplus, costBasis += surplus
 ```
 
 Notes:
-- The guardrail trigger "money < plan / 1.2" means more than ~17% behind the plan's own
-  path that year, i.e. the withdrawal rate 20% above the plan's (Guyton-Klinger
-  capital-preservation rule, one capped step). The plan itself never passes
-  `planValues`, so the plan never cuts (DECISIONS 2026-12-03, v8.38).
+- The guardrail is Guyton-Klinger's capital-preservation rule (v8.40, DECISIONS
+  2026-12-17): cut when this year's need ÷ pot is 20% above the first retirement year's
+  (`guardWR0` = the plan's `wrNeed` in its first retirement row), never in the last 15
+  years. One step, no prosperity raise. It replaced the v8.38 "behind the plan's own
+  path" trigger, which fired in about a third of retirement years. The plan itself never
+  passes `guardWR0`, so the plan never cuts.
 - `otherInc = pAnn` only: `partnerPensionAnn` and `partnerSalAnn` are hard 0 (her money
   is never your income since v8.8); `row.income` and `row.partnerPension` are 0 in
   retirement.
@@ -378,7 +390,7 @@ progressNow = holdNow / targetToday                 // null if targetToday ≤ 0
 ### 5.4 Coast number
 
 ```
-growthFactor = Π_{i=0}^{nAccum−1} (1 + portReturnAt(gl, currentAge + i, sc.retAge))
+growthFactor = Π_{i=0}^{nAccum−1} (1 + portReturnAt(gl, currentAge + i, sc.retAge))^(i = 0 ? w : 1)   // w: 4.1
 coastNow     = proj.fireTarget / growthFactor;  coasting = invested + cash ≥ coastNow
 ```
 Uses the DCF `fireTarget`, not `fire90`. Shown only on the Explanation tab.
@@ -429,7 +441,7 @@ Uses the DCF `fireTarget`, not `fire90`. Shown only on the Explanation tab.
 det    = project(sc, gl)                                   // the plan at this retAge
 retIdx = clamp(sc.retAge − currentAge, 0, horizon)
 per path: seq = path with entries t < retIdx set to null  // deterministic before the stop (v8.36)
-          proj = project(sc, gl, {returnSeq: seq, planValues: det.values})
+          proj = project(sc, gl, {returnSeq: seq, guardWR0: det.rows[retIdx].wrNeed})
 bands  = p10/p25/p50/p75/p90 of values[] per year (mcPct, linear interpolation)
 risk   = mcRiskStats(all rows, gl)
 budgetYear = mean over det retirement rows of rowCost(row) / infl(t)   // today's €
@@ -538,8 +550,9 @@ for f in js/*.js js/ui/*.js; do node --check "$f"; done
 | `golden.test.mjs` + `golden-cases.mjs` + `fixtures/v8-golden.json` | 128 frozen projections (64 `swr`, 64 `fixed`; 96 classic + 32 production-shaped): `values`, `finalNetWorth`, `fireTarget`, `fireTargetAdj`, `infeasibleYear`, `retYear`; purity and determinism of `project()`. Regenerate only with `node tests/tools/gen-golden.mjs` in a commit that deliberately changes a calculation, and explain the difference |
 | `consistency.test.mjs` | ledgers (portfolio, cash, visible, partner), tax on sales before the stop, one budget (`yearOneBudget` = first row at the target), verdicts agree, earliest stop age funded and the year before not, monotonicity, MC with deterministic returns = projection, frozen plan gap 0 |
 | `engine.test.mjs` | annuity, mortgage, glide path, budgets, two-person share math, `row.shortfall` in both modes |
+| `yearElapsed.test.mjs` | v8.40 first-year weight by hand, never more than the 1 January plan, `yearElapsed` 0 = old results, calendar-aligned plan path |
 | `fixedTax.test.mjs` | `taxMultAfter` by hand, year-by-year DCF = closed form with flat tax, rising tax never lowers the target, funded ⇒ money lasts |
-| `montecarlo.test.mjs` | PRNG, geo mean, percentiles, recentering, determinism, band order, `mcRiskStats` by hand, later stop never raises `badCase`, order independence, v8.36 start at the stop, `riskLevel`, guardrail, `mcFindStopAge` |
+| `montecarlo.test.mjs` | PRNG, geo mean, percentiles, recentering, determinism, band order, `mcRiskStats` by hand, later stop never raises `badCase`, order independence, v8.36 start at the stop, `riskLevel`, Guyton-Klinger guardrail by hand (cut, last 15 years), `mcFindStopAge` |
 | `stopAge.test.mjs` | `earliestStopAge` by hand, bounds, missing inputs, no depletion |
 | `scenarioGrid.test.mjs` | `scenarioGridResults` = card metrics, progress, NW at stop, `with90` |
 | `buying`, `home`, `housing`, `child`, `childBenefitVorab`, `health`, `pensions`, `payChanges`, `netPay`, `windfalls`, `tempCosts`, `planVsActual` | the flow of the same name |
@@ -554,8 +567,9 @@ A financial change needs a new hand-computed expectation (CLAUDE.md rule 5) and 
 
 Labelled as modelling choices, not bugs. Sources: code comments, AUDIT.md, DECISIONS.md.
 
-1. **Timing**: all flows at year end after a full year of growth; `values` are
-   start-of-year (AUDIT Part 4.1).
+1. **Timing**: all flows at year end; the first year is the part of it still ahead
+   (v8.40), later years are full; `values` are start-of-year (AUDIT Part 4.1). A DCF
+   stop in the current year still counts a full first year (pessimistic, small).
 2. **Inflation** is constant and deterministic, also in Monte Carlo.
 3. **Tax**: one flat rate on the gain part of each sale, by country of residence that
    year; no income tax on pensions (only social charges, `pensionNet`); the pension
@@ -579,8 +593,8 @@ Labelled as modelling choices, not bugs. Sources: code comments, AUDIT.md, DECIS
 10. **Windfalls** are typed net of tax in nominal € and are not credited to the FIRE number.
 11. **Monte Carlo**: approximate return arrays; the bond series is unusually benign
     (AUDIT Part 4.7); recentering makes the median match your CAGR; markets before the
-    stop age are the plan's (v8.36); guardrail is one capped step (full Guyton-Klinger
-    rejected, DECISIONS v8.38).
+    stop age are the plan's (v8.36); guardrail is Guyton-Klinger's cut rule only, one
+    step, off in the last 15 years (DECISIONS 2026-12-17).
 12. **Stop age search**: `earliestStopAge` is linear from 30 to 75; `mcFindStopAge`
     assumes monotone risk in the stop age and never goes below the average-markets age.
 13. **Discounting**: the DCF uses the retirement-allocation return `rFrom` for all years.
@@ -589,79 +603,6 @@ Labelled as modelling choices, not bugs. Sources: code comments, AUDIT.md, DECIS
 
 ## 11. Known stale docs
 
-Found while writing this file (v8.39.1). The code is right; these passages are not.
-
-**README.md**
-- *Overview*: the mode table still offers "% of Portfolio (SWR)" as a live mode.
-- *Withdrawal Modes › Fixed Amount Mode*: says you set `spendRet` and that the partner
-  pension reduces the draw; neither is true (spending is the four account numbers; her
-  pension is never your income).
-- *Withdrawal Modes › % of Portfolio Mode*, *FIRE Number › % of Portfolio Mode
-  Formula*, *Funded means every year (% mode, v8.25)*, *The reserve for costs that
-  end (% mode, v8.24)*, *Monthly income vs target (Results tiles)* and its *Formula*:
-  describe dormant code; the "Monthly income vs target" block is not on any tile.
-- *FIRE Number › Fixed Amount (DCF)*: lists "− PV(partner pension credit) − PV(partner
-  salary credit)" (not in code) and does not say the tile shows the 90% FIRE number.
-- *Year-by-Year Projection*: accumulation income includes partner salary/pension and
-  spending uses `spendNow × partnerMult`; retirement "Other Income" includes partner
-  pension/salary and "Budget × partnerMult". All pre-v8.8. Health, ownership charges,
-  the Vorabpauschale and the guardrail are missing from the formulas.
-- *Inflation Adjustments* table: "Partner income — Accumulation phase" (not your
-  income) and "Windfall-adjusted FIRE targets" (windfalls are nominal and not in the target).
-- *Scenarios Tab › The scenario grid*: `isFunded` described with the % mode verdict;
-  "Monte Carlo reuses those scenarios (`state.lastScenarios`)" (it reads
-  `state.lastDetStops`; the Results use `withConfidenceAges`).
-- *Results tile rows* table: a "Stop age | earliest funded age" row that does not
-  exist; FIRE Number source `proj.fireTarget` with a % mode sub-line (now `fire90` /
-  `wr90`, "withdraws x% in year 1"); Progress today divides by `fireTarget` and says %
-  mode leaves cash out (now `fireShown`, cash always counted).
-- *Monte Carlo* intro: "the odds my portfolio actually survives" (no survival metric).
-  *When it runs*: the dimmed text is "Working out the 90% stop ages…", not "Updating
-  the range…", and the run also searches the 90% stop age. *Risk figures*: the % mode
-  shortfall paragraph is dormant; the short-year test uses `budgetFull` and counts
-  `guardCut + shortfall`.
-- *Assumptions & Limitations*: #6 "mortgage rate fixed for the entire term" (v8.13
-  added `propFixedYears`/`propRateAfter`); #7 "property appreciation not modelled"
-  (equity grows with inflation and is shown); #9 "no dynamic withdrawal strategy" (the
-  MC guardrail); #11 % mode. *Key Formula Reference*: the % mode FIRE rows, "SWR
-  monthly income", "Total monthly income (card)", "Monthly target (card)".
-
-**ARCHITECTURE.md**
-- `engine.js`: "household target, partner ledger (`proj.partner` / `proj.household`)":
-  `project()` returns neither (the `proj.partner` check in `js/ui/charts.js` is dead code).
-- `montecarlo.js` / `mcWorker.js`: the worker relays `runMonteCarloOrdered`; it calls
-  `runConfidenceOrdered` (`mcFindStopAge`) since v8.38.
-- `ui/controls.js`: "withdrawal-mode switch" (there is none; `onWdMode` only recalcs).
-- `ui/cards.js`: "Monte Carlo reuses them", "Scenarios grid result cells"; missing
-  `withConfidenceAges` / `with90`.
-- `ui/mcTab.js`: "the distribution tile (histogram)" (removed v8.35); missing `confFor`.
-- *Data flow*: `montecarlo.runMonteCarlo`; missing `renderResults()` re-render on each
-  MC answer.
-
-**.claude/skills**
-- `monte-carlo/SKILL.md`: worker "only calls `runMonteCarloOrdered`" and the examples
-  use `runMonteCarlo` with `wdMode:'swr'`; `shortRate` defined on `rowCost` (code:
-  `budgetFull`, `guardCut + shortfall`); "a guardrail year is never a short year" (it is
-  when the cut plus an unpaid part exceed 10%); % mode shortfall definition dormant.
-- `financial-invariants/SKILL.md`: I2b, I3, I4 and the surplus note describe SWR mode
-  as live; checklist "both `wdMode`"; units example `spendRet`; example `gl` with
-  `wdMode:'swr'`, `spendRet`.
-- `engine-development/SKILL.md`: `wdMode` "`'fixed'` or `'swr'`"; projection anatomy
-  and `fireTargetAdj` describe the swr branch; "`mcTab.js` calls it again for the
-  reference `fireTarget`" (it does not: `decorate` sets 0); `runMonteCarlo` named as the
-  caller.
-- `debugging-numbers/SKILL.md`: `spending` "spendNow/spendRet-based"; `swrIncome` /
-  `swrTarget` "MC funding ratio"; survival checks; example `gl` with `wdMode:'swr'`.
-- `testing-and-ci/SKILL.md`: SWR adequacy contracts (`fundedRate`, `ratioBands`) no
-  longer exist; `makeGl()` described as SWR by default for current behaviour.
-- `state-and-sync/SKILL.md` and `adding-an-input/SKILL.md`: the `wdMode` radio group
-  (not in `index.html`; `collectState` saves `'fixed'`); `mc.recenter` restored
-  (ignored since v8.30).
-- `release-checklist/SKILL.md`: "toggle Fixed Amount ↔ % of Portfolio".
-- `ui-conventions/SKILL.md`: `mcHistChart` and `resizeMcCharts()` (gone);
-  "`mcTab.js` reuses `state.lastScenarios`" (it reads `state.lastDetStops`).
-- `financial-audit/SKILL.md`: asks which `wdMode` the owner uses.
-
-**Code comments** (not docs, but misleading): `tests/golden.test.mjs` header says 192
-cases and both partner models (it is 128, one model); `yearOneBudget`'s comment
-mentions the %-of-portfolio target and the MC funding ratio.
+Cleared in v8.40 (audit 2026-12-17 D2): README.md, ARCHITECTURE.md, the skills, the
+golden test header and the `yearOneBudget` comment were brought up to date. If you find
+a new mismatch, list it here until it is fixed.

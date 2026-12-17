@@ -16,7 +16,10 @@ the user are true**, and whether the words around them honestly describe them.
 1. **Severity is judged against the user's actual configuration**, not abstract
    defaults. Ask the user for their current settings first
    (the repo holds none: they live in localStorage and Supabase): which `wdMode`, which retirement ages, partner on/off,
-   which country. A bug in fixed mode is low severity for a user who lives in SWR mode.
+   which country. A bug in a feature the user never switches on is low severity. Since v8.38
+   the app only runs fixed mode; `'swr'` branches are dormant (ENGINE.md 4.9). The 2026-12-17
+   audit read the owner's Supabase row directly (SELECT only, results kept in scratch, never
+   in the repo) and also checked results from **today**, not 1 January (F1).
    State the config you judged against at the top of your report, as AUDIT.md does.
 2. **Verify every claim numerically before reporting it.** Reproduce each suspected
    flaw in Node with a small script (fixtures: `makeGl`/`makeSc` in

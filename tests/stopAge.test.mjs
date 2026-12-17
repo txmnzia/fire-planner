@@ -4,7 +4,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { project } from '../js/engine.js';
 import { earliestStopAge, withStopAges, isFunded, scenarioGridResults, STOP_AGE_MIN, STOP_AGE_MAX } from '../js/ui/cards.js';
-import { state } from '../js/state.js';
+import { state } from './appState.mjs';
 import { fmtK } from '../js/util.js';
 import { baseGl, baseSc, goldenCases } from './golden-cases.mjs';
 
@@ -149,4 +149,12 @@ test('v8.19 stricter rule: the FIRE number includes her later drop in share (han
   assert.ok(Math.abs(at(44).fireTarget - (720000 + 20 * 12 * 2000 * (0.5 - share70))) <= 1);
   assert.equal(at(60).values[24], 300000 + 36000 * 24);    // 1,164,000 at 59 still working: the saving rate is as stated
   assert.equal(isFunded(baseSc({ income: 6000, hasPartner: true, retAge: 44 }), g, at(44)), false);   // year-one would say yes
+});
+
+test('tests share the app\'s state object (audit 2026-12-17 T1)', async () => {
+  const { state: s } = await import('./appState.mjs');
+  const { readFileSync } = await import('node:fs');
+  const v = readFileSync(new URL('../js/ui/cards.js', import.meta.url), 'utf8').match(/state\.js\?v=([^"']+)/)[1];
+  const { state: app } = await import('../js/state.js?v=' + v);
+  assert.equal(s, app);
 });

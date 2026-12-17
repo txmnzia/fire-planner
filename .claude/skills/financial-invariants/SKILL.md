@@ -12,19 +12,28 @@ rules, the rule wins until the user explicitly decides otherwise.
 
 ## Conventions (get these right before writing any code)
 
-- **Units.** Form inputs are **monthly, in today's money** (`spendRet`, `pensionAmt`,
-  `partnerInc`, …). Engine internals are **annual, nominal (future) euros**. The
+- **Units.** Form inputs are **monthly, in today's money** (`samPersonalNow`,
+  `samPaysIn`, `pensionAmt`, `partnerInc`, …; `childCostYearly` and `grossNow` are per
+  year; windfalls are nominal € of their year). Engine internals are **annual, nominal (future) euros**. The
   conversion is always `monthly × 12 × infl` where `infl = (1+gl.inflation)^t`.
   Rates in `gl` are decimals (`getGlobals()` divides by 100); never divide again.
 - **Time.** `t = yr − gl.baseYear`. `age = gl.currentAge + t`. Inflation compounds from
   `baseYear`, never from an arbitrary year. Retirement year:
   `retYear = baseYear + (sc.retAge − currentAge)`.
+- **Today is part-way through `baseYear` (v8.40, audit 2026-12-17 F1).** `values[0]`
+  is the portfolio at the date of the portfolio figure, `gl.yearElapsed` (0–1) into
+  `baseYear`; the first row's growth is `(1+r)^w − 1` and every yearly flow × `w`
+  (`w = 1 − yearElapsed`; one-offs such as a purchase or a windfall in full); `values[k
+  ≥ 1]` are 1 January. Any new yearly flow in `project()` must be scaled by `w` in the
+  first row, or late in the year it counts a year that already happened (up to a year
+  too early on every stop age). `yearElapsed` absent or 0 = the pre-v8.40 behaviour
+  (the golden master).
 - **Partner time.** The partner has their own age: `partnerAge = age + gl.partnerAgeOff`
   (offset derived from `partnerBirthYear`; 0 when unset). Every comparison against
   `partnerRetAge` / `partnerPensionAge` must use `age + off`, never `age` (was F11).
 - **Portfolio vs cash.** `gl.invested` is the investable portfolio; `gl.cash` is a
-  separate last-resort reserve earning `cashReturn`. Net worth = portfolio + cash.
-  The SWR draw applies to the *invested* portfolio only.
+  separate last-resort reserve earning `cashReturn`, drawn only once the portfolio is
+  empty. Net worth = portfolio + cash.
 - **`proj.values[]` are start-of-year** net worth. The end state of the final year lives
   only in `proj.finalNetWorth`. Any survival/depletion check must test **both** (was T4).
 - **Return inputs are geometric (CAGR).** The deterministic tabs compound them directly;
@@ -50,52 +59,50 @@ the target by up to ~15% (households "funded" that ran dry).
 Using today's fraction for a retirement-era quantity was bugs F1, F4 and T6 —
 it understates targets and overstates card income by 8–18%.
 
-**v8.23 note:** one partner model, in the engine too: the Simple-model branches
-(`spendNow`/`spendRet` × `partnerSpendMult`, her salary added to your income) and
-`isTwoPerson` are gone; those gl fields are not read. Where the rules below mention
-`spendRet` or the partner multiplier, read: with a partner, your cost from
-`twoPersonCost`/`selfFundedCost`; without, `soloSpend`.
+**One partner model (v8.8/v8.23):** her money is never your income. With a partner
+your cost comes from `twoPersonCost` (projection) / `selfFundedCost` (FIRE target): her
+share of the shared costs follows what she pays in today, else both incomes pro rata.
+Without her, your cost is `soloSpend` (own + 70% of the joint costs and rent). `spendNow`,
+`spendRet` and `partnerSpendMult` are not read.
+
+**One withdrawal logic (v8.38):** a fixed real budget; sell what is needed after tax.
+`gl.wdMode` is always `'fixed'`. The `'swr'` branches in `engine.js`, `cards.js`,
+`explanation.js` are unreachable (ENGINE.md 4.9) and are only exercised by the golden
+master and a few tests; do not add features to them.
 
 **I2 — The retirement budget is defined once.**
-`yearOneBudget(fromAge, sc, gl)` in `js/engine.js` is THE definition of the annual
-retirement budget: `spendRet × (partner? partnerSpendMult : 1) × 12 × infl`
-`+ child costs (if dependent) + mortgage (if active) − rent saved (if bought)`, floored
-at 0. The retirement branch of `project()` builds the identical composition per-year
-(variable `budget`). Consumers that must agree (was F9):
-- SWR FIRE target — `computeFireTarget()` SWR branch calls `yearOneBudget`;
-- scenario-card / summary-tile target — `computeCardMetrics()` → `targetMonthly`;
-- Monte Carlo funding-ratio denominator — `rows[].swrTarget` from `project()`.
-If you add a budget component (a new cost or offset), it goes into **both**
-`yearOneBudget` and the `budget` expression in `project()`'s retirement branch, in the
-same commit, or the views drift apart.
+`yearOneBudget(fromAge, sc, gl)` in `js/engine.js` is the definition of the annual
+retirement budget at a stop age: alone, `soloSpend(retired) × 12 × infl + health +
+child (net of benefit) + loan + ownership − rent saved`; with the partner,
+`selfFundedCost(...).samCost`. The retirement branch of `project()` builds the identical
+composition per year (variable `budget`, recorded as `row.budgetFull`), and
+`rowCost(row)` is the one "your cost in a row" for every display and Monte Carlo
+(`budgetYear`). If you add a budget component, it goes into `yearOneBudget`, the
+`budget` expression in `project()`'s retirement branch, the DCF (`computeFireTarget`)
+and `rowCost` in the same commit (tested: `yearOneBudget` equals the first retirement
+row at the FIRE number, `tests/consistency.test.mjs`).
 
-**I2c — Every sale pays tax, and the reserve is never drawable (v8.24, audit 2026-11).**
-A negative net flow before the stop age is a sale grossed up by the gain fraction
-(`row.sold`, `row.taxPaid`). In % mode the set-aside (costs that end + a purchase after
-the stop age, rising gain fraction) follows `setAsideSchedule`; `swrIncome` is the draw
-on (portfolio − reserve). Your cost in any row is `rowCost(row)`. Checked for every
-golden household in `tests/consistency.test.mjs` — extend that file, don't fork it.
+**I2c — Every sale pays tax (v8.24, audit 2026-11).** A negative net flow before the
+stop age is a sale grossed up by the gain fraction (`row.sold`, `row.taxPaid`). Checked
+for every golden household in `tests/consistency.test.mjs` — extend that file, don't
+fork it.
 
-**I2b — Costs that end are set aside, not perpetuated (v8.2).** In SWR mode the FIRE
-target is `yearOnePermBudget × taxMult / swr + tempCostPV`, the card's `targetMonthly`
-is the lifelong part, its SWR income is on `portRet − cash − proj.tempPV`, and the
-projection pays `rows[].tempCost` in full on top of the capped draw. `yearOneBudget` stays the total (I2); `tempCostAt` is the one source for
-the temporary part. Fixed mode is unaffected.
+**I3 — The plan spends a fixed real budget and can run out; the risk is the
+shortfall.** The plan (`project()` without options) never cuts and assumes average
+returns. Monte Carlo replays retirement with historical returns and the bad-year
+guardrail (v8.40: cut living costs by `guardCut` when the withdrawal rate is 20% above
+the plan's first-year rate, not in the last 15 years). The only risk quantity is
+`row.shortfall` (what cannot be paid once portfolio and cash are gone), summarised by
+`mcRiskStats` (three figures). With a fixed budget a "short year" is in practice a year
+after the money ran out; say so in any wording (audit 2026-12-17 F3). Never present the
+plan's average-markets age as safe: the stop age shown is the 90% one
+(`mcFindStopAge`).
 
-**I3 — SWR mode is %-of-current-portfolio, not Bengen.**
-It withdraws up to `SWR% × current portfolio` each year and by construction **cannot
-deplete**. Therefore in SWR mode: no survival chips, no "success rate" headlines, no
-citations of Trinity-study safety. The honest metrics are budget adequacy — the
-✓ Funded / × Short chip, funding ratios, `fundedRate`, `typicalCoverage`,
-`worstYearP10`. Bengen-style depletion analysis is what **Fixed mode** is for.
-Mislabeling this (F3) was the single most misleading bug in the audit.
-
-**I4 — Two FIRE numbers in SWR mode; the conservative one is the headline.**
-`fireTarget` gives **zero credit** for income not yet flowing at retirement (pension
-starting at 67 when retiring at 45; partner's remaining salary years). The credits
-appear only in `fireTargetAdj` (`opts.otherIncomeCredit`). The headline drives the
-chart line, Coast number and on-track check. Do not "fix" the headline by crediting
-future income — showing both is a deliberate user decision (AUDIT.md, Resolution).
+**I4 — Two FIRE numbers, one shown.** The DCF number (`proj.fireTarget`) prices every
+future year's net need at average returns; it sets the average-markets stop age, the
+Coast number and the saved versions' figure. The tiles show `fire90` (the portfolio the
+plan has at the 90% age, `with90`) once known. Neither credits windfalls (I8); pensions
+count only in the years they flow.
 
 **I5 — Deficits never vanish.**
 Whenever an outflow exceeds the portfolio, the overflow chain is:
@@ -106,11 +113,8 @@ chain. Silently clamping (`Math.max(0, …)` alone) was F5 — the plan behaved 
 someone gifted the shortfall.
 
 **I6 — Surplus income is reinvested, and only what's needed is sold.**
-In retirement, other income (pensions, partner salary) beyond the budget becomes
-`surplus`, is added back to the portfolio **and to cost basis**. In SWR mode the engine
-sells `min(potentialGross, needGross)` — no needless realisation of taxable gains — but
-the adequacy metrics (`swrIncome`) still report the **full** potential draw. Discarding
-surpluses was F7.
+In retirement, pensions beyond the budget become `surplus`, added back to the portfolio
+**and to cost basis**; only `need / netFrac` is sold. Discarding surpluses was F7.
 
 **I7 — Cost-basis accounting.**
 Contributions (positive net flow), windfalls, and reinvested surplus add to cost basis
@@ -128,32 +132,30 @@ target *slightly* and indirectly, because it raises cost basis and therefore cha
 `gainFracAtRet` and the tax gross-up — that second-order effect is correct, not a bug,
 and it means "windfall added ⇒ target identical" is NOT a valid test assertion.)
 
-**I9 — Partner salary survives *your* retirement.**
-The partner keeps earning until *their* retirement age in: the accumulation branch, the
-retirement branch (`partnerSalAnn`), `swrIncome` (Monte Carlo adequacy), the scenario
-card (`partnerSalMonthly`), and as a PV credit in the DCF target and the adjusted SWR
-target. Dropping any one of these re-creates F2 (22 years of income vanished for the
-user's real scenarios).
+**I9 — Her money is never your income (v8.8).** Her salary and pension only set her
+share of the shared costs (`partnerIncomeAt`, by her own age `age + partnerAgeOff`, F11).
+They must never be added to your income, your `otherInc`, the FIRE target or a
+Monte Carlo income. Her savings are not modelled.
 
 **I10 — Everything entered in today's money gets inflated at use.**
 Including the easy-to-forget ones: maternity-leave income (was F10), rent saved, child
 costs, pensions. If you introduce a new today's-money input and use it raw in a future
 year, it silently shrinks by ~2%/yr.
 
-**I11 — An input that drives a mode must be visible in that mode.**
-`spendRet` drives the SWR budget, so it stays visible in SWR mode (was F8 — the entire
-SWR analysis hinged on a hidden field). If your change makes an input influential in a
-context where its field is hidden, unhide it or move the dependency.
+**I11 — An input that drives the numbers must be visible.**
+An input the engine reads must have a visible field wherever it matters (was F8 — an
+entire analysis hinged on a hidden field). `swr` is the one hidden input left: it only
+sets your share-income for her share in retirement (ENGINE.md 4.6).
 
 **I12 — Monte Carlo reuses `project()` — never fork it.**
-MC injects `opts.returnSeq` into the same engine. All planning logic changes propagate
+MC injects `opts.returnSeq` (and `opts.guardWR0` for the guardrail) into the same engine. All planning logic changes propagate
 to MC automatically; a parallel simulation would drift. MC results go stale on any
 input change — `recalc()` must keep calling `markMcStale()` (before drawing) and
 `scheduleMcRun()` (v8.30 background run).
 
 **I13 — Country tax is keyed by country code, not rate.**
 `retCountry` option values are ISO-ish codes; rates come from `COUNTRY_TAX` in
-`js/inputs.js`; legacy numeric saved values migrate through `LEGACY_RATE_TO_CODE` in
+`js/taxTable.js` (per year through `taxRateAt` and the residence list); legacy numeric saved values migrate through `LEGACY_RATE_TO_CODE` in
 `applyState()`. Rates are flat-rate approximations — documented as such in README; do
 not present them as authoritative tax advice (see AUDIT.md Part 4 for the known gaps:
 Irish ETF exit tax, etc.; the German Vorabpauschale is modelled since v8.28 — `vorabAt`,
@@ -165,14 +167,16 @@ Before merging, confirm every consumer of the quantity you touched still agrees:
 
 | Quantity | Single source | Consumers that must match |
 |---|---|---|
-| Year-one budget | `yearOneBudget()` + `budget` in `project()` ret-branch | SWR FIRE target, card `targetMonthly`, MC `swrTarget` |
-| SWR income | `rows[].swrIncome` (`potentialGross×netFrac + otherInc`) | MC funding-ratio numerator; card `netMonthly` uses the same formula but on the **start-of-year** portfolio at retirement (rows use after-growth values — a known ~one-year-of-growth timing gap, documented in `debugging-numbers`, not a bug to "fix" silently) |
-| Gain fraction at retirement | `proj.gainFracAtRet` | FIRE target `taxMultRet`, card `swrPortfolio`, Coast number |
-| FIRE target | `proj.fireTarget` | chart FIRE line, Coast number, `fireNums[]` backfill, on-track check |
-| Card metrics | `computeCardMetrics()` | scenario cards AND Results summary tiles (never duplicate — was T8) |
-| Net worth path | `proj.values[]` + `proj.finalNetWorth` | chart, table, MC bands, depletion checks |
+| Retirement budget | `yearOneBudget()` + `budget` in `project()` ret-branch + `rowCost(row)` | DCF FIRE target, Explanation tab, MC `budgetYear` |
+| Gain fraction at retirement | `proj.gainFracAtRet` | DCF `taxMultRet`, Coast number |
+| FIRE number shown | `m.fireShown` = `proj.fire90 ?? proj.fireTarget` (`computeCardMetrics`) | tile, chart FIRE line, Progress today |
+| DCF FIRE number | `proj.fireTarget` | average-markets stop age (`isFunded`), Coast number, Explanation, saved versions |
+| Stop age shown | `withConfidenceAges()` (90% age via `confFor`) | tile chip, stop year, chart, table, versions |
+| Card metrics | `computeCardMetrics()` | Results tiles, grid results, Explanation (never duplicate — was T8) |
+| Net worth path | `proj.values[]` + `proj.finalNetWorth` | chart, table, MC bands, depletion checks, frozen plan paths |
+| Risk figures | `mcRiskStats()` | the three tile rows |
 
-`grep -rn "yearOneBudget\|gainFracAtRet\|computeCardMetrics\|swrIncome" js/` before and
+`grep -rn "yearOneBudget\|gainFracAtRet\|computeCardMetrics\|rowCost\|fire90" js/` before and
 after your change; every hit is a consumer you are responsible for.
 
 ## Pre-merge checklist (run it, don't skim it)
@@ -181,40 +185,34 @@ after your change; every hit is a consumer you are responsible for.
 - [ ] Correct gain fraction (tracked / at-retirement, not `gl.gainFrac`) everywhere new.
 - [ ] New cash flows: inflation-adjusted? through the deficit chain (I5)? cost basis
       updated (I7)?
-- [ ] Behaviour checked in **both** `wdMode: 'swr'` and `'fixed'`.
+- [ ] New yearly flows scaled by the first-row weight `w` (v8.40) and tested with
+      `yearElapsed > 0` (`tests/yearElapsed.test.mjs`).
 - [ ] Monte Carlo either unaffected or intentionally, verifiably affected (it calls the
       same `project()`).
 - [ ] Added a test with a **hand-computed** expected value (see `testing-and-ci` skill),
       and `node --test tests/*.test.mjs` passes.
 - [ ] README.md updated if any formula, default, or behaviour changed.
-- [ ] Nothing here contradicts a documented user decision in AUDIT.md's Resolution
-      section — if it does, stop and ask the user.
+- [ ] Nothing here contradicts a documented user decision in DECISIONS.md or AUDIT.md's
+      resolution tables — if it does, stop and ask the user.
 
 ## Quick numeric self-check
 
-To sanity-check any change from Node without the browser (the tests' `makeGl`/`makeSc`
-in `tests/engine.test.mjs` are the reference fixtures):
+To sanity-check any change from Node without the browser (the golden fixtures in
+`tests/golden-cases.mjs` are the reference shapes):
 
 ```sh
 node -e "
-import('./js/engine.js').then(({project, yearOneBudget}) => {
-  const gl = { currentAge:35, lifeExp:90, baseYear:2026, spendNow:3000, spendRet:2400,
-    inflation:0.02, gainFrac:0.25, stockRet:0.07, bondRet:0.03, stockAlloc:1,
-    bondAllocRet:0.4, taxRate:0.30, pensionAmt:700, pensionAge:67, cash:10000,
-    cashReturn:0.01, windfalls:[], wdMode:'swr', swr:0.04, invested:150000,
-    partnerInc:1800, partnerRetAge:65, partnerPension:500, partnerPensionAge:67,
-    partnerSpendMult:1.5, partnerAgeOff:0, propBuyYear:2032, propPrice:300000,
-    propDownPct:0.2, propTxCostPct:0.08, propMortgageRate:0.035, propMortgageTerm:25,
-    propRentSaved:1000, childBirthYear:2034, childCostYearly:9000,
-    childCostUntilAge:22, childMaternityMonths:6, childMaternityIncome:2000 };
-  const sc = { id:1, retAge:45, income:5000, chgYear:null, chgInc:null,
-    hasPartner:false, hasProp:false, hasChild:false };
-  const p = project(sc, gl);
-  console.log({fireTarget:p.fireTarget, fireTargetAdj:p.fireTargetAdj,
-    gainFracAtRet:+p.gainFracAtRet.toFixed(3), finalNW:Math.round(p.finalNetWorth),
-    infeasible:p.infeasibleYear, budget:Math.round(yearOneBudget(45,sc,gl))});
+Promise.all([import('./js/engine.js'),import('./tests/golden-cases.mjs')]).then(([E,G]) => {
+  const gl = G.baseGl({ wdMode:'fixed', partnerModel:'two', guardCut:0.1 }), sc = G.baseSc({ retAge: 50 });
+  const p = E.project(sc, gl);
+  console.log({fireTarget:p.fireTarget, gainFracAtRet:+p.gainFracAtRet.toFixed(3),
+    finalNW:Math.round(p.finalNetWorth), infeasible:p.infeasibleYear,
+    budget:Math.round(E.yearOneBudget(50,sc,gl)), firstRetRowCost:Math.round(E.rowCost(p.rows[15]))});
 });"
 ```
+
+Verified at v8.40: `fireTarget 1023145, gainFracAtRet 0.459, finalNW 1142557,
+infeasible null, budget 41991, firstRetRowCost 41991`.
 
 Record the numbers before your change, reason about which of them *should* move and by
 roughly how much, then compare after. An unexplained change in `fireTarget`,

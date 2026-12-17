@@ -1,4 +1,4 @@
-import { project, rowCost } from "./engine.js?v=8.39.3";
+import { project, rowCost } from "./engine.js?v=8.40";
 
 // ── MONTE CARLO ENGINE ───────────────────────────────────────────────────────
 // Historical block-bootstrap simulation. Each simulated path is built by stitching
@@ -127,13 +127,15 @@ export function mcRunScenario(sc, gl, paths, cfg){
   const defl = yr => Math.pow(1 + gl.inflation, yr - gl.baseYear);
   const byYear = Array.from({length:nYears}, () => new Float64Array(N));   // net worth bands
   const histories = new Array(N);
-  const det = project(sc, gl);                 // the plan: guardrail reference (v8.38) and budget
+  const det = project(sc, gl);                 // the plan: guardrail reference and budget
+  // v8.40 guardrail reference: the plan's withdrawal rate in its first retirement year
+  const r0 = det.rows[retIdx], guardWR0 = r0 && r0.phase === 'ret' && isFinite(r0.wrNeed) ? r0.wrNeed : 0;
   for (let p=0;p<N;p++){
     // v8.36 (owner): the risk starts at the stop age, from the portfolio the plan
     // has then. Years before the stop use the plan's own returns (a null entry =
     // the deterministic glide-path return in project()); only retirement is random.
     const seq = paths[p].map((x, t) => t < retIdx ? null : x);
-    const proj = project(sc, gl, { returnSeq: seq, planValues: det.values });
+    const proj = project(sc, gl, { returnSeq: seq, guardWR0 });
     for (let y=0;y<nYears;y++) byYear[y][p] = proj.values[y]!=null ? proj.values[y] : 0;
     histories[p] = proj.rows;
   }

@@ -1,8 +1,9 @@
-import { el, numVal, optVal } from "./util.js?v=8.39.3";
-import { state, features } from "./state.js?v=8.39.3";
-import { effectiveFeatures } from "./checks.js?v=8.39.3";
-import { payChangesFor } from "./payChanges.js?v=8.39.3";
-import { pensionNet, pensionsMoreNet } from "./pensions.js?v=8.39.3";
+import { el, numVal, optVal } from "./util.js?v=8.40";
+import { state, features } from "./state.js?v=8.40";
+import { yearElapsedOf } from "./planVsActual.js?v=8.40";
+import { effectiveFeatures } from "./checks.js?v=8.40";
+import { payChangesFor } from "./payChanges.js?v=8.40";
+import { pensionNet, pensionsMoreNet } from "./pensions.js?v=8.40";
 
 
 // Optional money field: null when empty (unlike optVal, 0 is a valid value).
@@ -29,17 +30,17 @@ export function getWindfalls() {
     .filter(w => !isNaN(w.yr) && !isNaN(w.amt) && w.amt > 0);
 }
 
-export { COUNTRY_TAX } from "./taxTable.js?v=8.39.3";
-import { COUNTRY_TAX } from "./taxTable.js?v=8.39.3";
+export { COUNTRY_TAX } from "./taxTable.js?v=8.40";
+import { COUNTRY_TAX } from "./taxTable.js?v=8.40";
 // Legacy saved states stored the numeric rate as the select value; map to a country code.
 export const LEGACY_RATE_TO_CODE = { "30":"FR", "28":"PT", "26":"ES", "32":"NL", "0":"BE", "33":"IE",
                               "15":"GR", "10":"HR", "19":"PL", "25":"SI", "20":"EE", "27":"DK" };
 
 // Living alone costs about 70% of what two people spend: SOLO_SHARE lives in the
 // engine since v8.11 (one constant); re-exported for older importers.
-import { SOLO_SHARE, residenceAt, investNowMonthly } from "./engine.js?v=8.39.3";
-import { netPay, grossFromNet, hasNetCalc } from "./netPay.js?v=8.39.3";
-import { buildResidence, normaliseRentMoves, buyCostPreset, plansForScenario } from "./countries.js?v=8.39.3";
+import { SOLO_SHARE, residenceAt, investNowMonthly } from "./engine.js?v=8.40";
+import { netPay, grossFromNet, hasNetCalc } from "./netPay.js?v=8.40";
+import { buildResidence, normaliseRentMoves, buyCostPreset, plansForScenario } from "./countries.js?v=8.40";
 export { SOLO_SHARE };
 // v8.7: yearly items (€/yr, shared) count in the default too, as a monthly amount.
 export function soloSharedFrom(entered, sharedNow, yearlyItems) {
@@ -68,6 +69,10 @@ export function getGlobals() {
     invested:     state.ibkrTotal,
     lifeExp:      numVal("lifeExp",100),
     baseYear,
+    // v8.40 (audit 2026-12-17 F1): how far into baseYear "today" is, the date of the
+    // portfolio figure (the statement's end date, else today), so the first year of
+    // the plan only adds the growth and savings still ahead
+    yearElapsed:  yearElapsedOf(baseYear, state.ibkrAsOf || new Date()),
     spendNow:     0,               // Simple model removed in v8.8 (engine path kept for the golden master)
     spendRet:     0,
     inflation:    numVal("inflation",2)/100,

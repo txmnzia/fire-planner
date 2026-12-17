@@ -1,7 +1,7 @@
 // Layer 1 of the v8 test plan: the golden master.
 // tests/fixtures/v8-golden.json was generated from the v7.3 engine (before any v8
-// change) by tests/tools/gen-golden.mjs over 192 made-up cases: both withdrawal
-// modes, both partner models, every partner/property/child combination, three stop
+// change) by tests/tools/gen-golden.mjs over made-up cases (128 since v8.24: 96 classic
+// + 32 production-shaped): both withdrawal modes, one partner model, every partner/property/child combination, three stop
 // ages, with and without a pay change, plus a windfall. Increments 1-6 of v8 must
 // leave every number identical. A deliberate calculation change regenerates the
 // fixture in its own commit and explains the difference.

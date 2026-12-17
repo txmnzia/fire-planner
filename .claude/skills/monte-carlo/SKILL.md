@@ -1,11 +1,11 @@
 ---
 name: monte-carlo
-description: How the Monte Carlo simulation in js/montecarlo.js works and how to change it safely — block bootstrap, geometric recentering, seeding, shared paths, injection into project(), and the exact definitions of the fixed-mode survival and SWR-mode adequacy metrics. Load before editing js/montecarlo.js, js/ui/mcTab.js, or any MC metric, chart, or tile — and before "simplifying" any metric definition.
+description: How the Monte Carlo simulation in js/montecarlo.js works and how to change it safely — block bootstrap, geometric recentering, seeding, shared paths, injection into project(), the bad-year guardrail, the 90% stop age search, and the exact definitions of the three shortfall risk figures. Load before editing js/montecarlo.js, js/ui/mcTab.js, or any MC metric, chart, or tile — and before "simplifying" any metric definition.
 ---
 
 # Monte Carlo (js/montecarlo.js)
 
-Load `financial-invariants` alongside (I3, I6, I12 govern this module). The README's
+Load `financial-invariants` alongside (I5, I6, I12 govern this module). The README's
 "Monte Carlo Simulation" section is the user-facing spec; keep it in sync. `AUDIT.md`
 finding F6 and commit `629cc2d` are the two recorded MC mistakes — both are explained
 below so you don't remake them.
@@ -64,7 +64,7 @@ you ever change this formula, re-run the recentering test in `tests/montecarlo.t
 
 ## Seeding and reproducibility
 
-`mulberry32(seed)` is the only randomness source. `runMonteCarlo` seeds it with
+`mulberry32(seed)` is the only randomness source. `mcBuildPaths` seeds it with
 `cfg.seed`, defaulting to `0x1F1E33` when unset — and the UI (`startRun` in
 `js/ui/mcTab.js`) never sets a seed, so **identical inputs give identical results
 across button presses**. This is deliberate: the user must not see numbers jitter when
@@ -73,30 +73,42 @@ nothing changed. Tests rely on explicit seeds for determinism. Never fall back t
 
 ## Shared paths and engine reuse — the two structural rules
 
-- **One set of paths, all scenarios.** `runMonteCarlo` builds `paths[]` once, then maps
-  over scenarios reusing the same array. Differences between scenario results therefore
+- **One set of paths, all scenarios.** `runConfidenceOrdered` builds `paths[]` once
+  (`mcBuildPaths`), then runs every scenario and every candidate stop age on the same
+  array. Differences between scenario results therefore
   reflect the *plan*, never sampling noise. Giving each scenario independent draws would
   make A-vs-B comparisons meaningless — do not "parallelise" this away.
 - **Never fork the engine (I12).** Each path is fed into the real
-  `project(sc, gl, { returnSeq: path })`. Inside `project()` (js/engine.js) the drawn
+  `project(sc, gl, { returnSeq: path, guardWR0 })`. Inside `project()` (js/engine.js) the drawn
   `{stock, bond}` pair for year-offset `t` is blended by that year's glide-path stock
   fraction: `r = sf×seq[t].stock + (1−sf)×seq[t].bond`. All tax, budget, pension,
   partner, property and deficit logic is the deterministic engine's own — a change to
   `project()` changes MC automatically, and a parallel MC simulation would drift.
-  Inflation stays deterministic (the user's input) by design in this version.
+  Inflation stays deterministic (the user's input). Audit 2026-12-17: bootstrapping
+  real returns instead moves the 90% age by 0 to 1 year; not worth the complexity.
 
-## v8.38 — guardrail and the 90% stop age
+## The guardrail and the 90% stop age
 
-- One withdrawal logic (fixed real budget); `gl.wdMode` is always 'fixed'.
-- Guardrail in `project()` fixed branch: `opts.planValues` (the deterministic plan,
-  passed only by Monte Carlo) and `gl.guardCut`: when start-of-year money < plan /
-  `GUARD_TRIGGER` (1.2), living costs × (1 − guardCut); rows carry `budgetFull`,
-  `guardCut`. A guardrail year is planned: it is never a short year and its cut is not
-  shortfall.
+- One withdrawal logic (fixed real budget, v8.38); `gl.wdMode` is always 'fixed'.
+- **Guardrail (v8.40, Guyton-Klinger capital preservation; audit 2026-12-17 F2).** Every
+  fixed-branch retirement row records `row.wrNeed` = (budget − pensions) per full year
+  ÷ money at the start of the year (no one-off purchase). `mcRunScenario` passes
+  `opts.guardWR0` = the plan's `wrNeed` in its first retirement row. In a history, when
+  `wrNeed > guardWR0 × GUARD_TRIGGER` (1.2) and `endYear − yr ≥ GUARD_LAST_YEARS` (15),
+  living costs × (1 − `gl.guardCut`); mortgage, child, ownership and health are never
+  cut. Rows carry `budgetFull` (before the cut) and `guardCut`. The plan never passes
+  `guardWR0`, so it never cuts; `guardWR0 ≤ 0` (pensions cover the first year) = no
+  guardrail. **Do not go back to comparing money with the plan's path** (v8.38 to
+  v8.39, `opts.planValues`): the plan path keeps growing, so that rule cut in about a
+  third of all retirement years for the same stop age.
 - `mcFindStopAge` bisects from the average-markets age to 75 on `shortRate ≤ 0.10`
-  (`CONFIDENCE`), every candidate on the full path set; `runConfidenceOrdered` is the
-  worker job; `withConfidenceAges` (cards.js) applies the ages; `renderResults`
-  (recalc.js) re-renders when each arrives (no new run, no save).
+  (`CONFIDENCE`), every candidate on the full path set; valid because `shortRate`
+  falls with the stop age (checked on the owner's scenarios, audit 2026-12-17).
+  `runConfidenceOrdered` is the worker job; `withConfidenceAges` (cards.js) applies the
+  ages; `renderResults` (recalc.js) re-renders when each arrives (no new run, no save).
+- The integer 90% age is a step on a noisy estimate: near the threshold, a different
+  seed moves `shortRate` by about a point and the age by a year (audit F4). The fixed
+  seed keeps it stable for unchanged inputs.
 
 ## The risk figures (v8.35) — exact definitions
 
@@ -105,36 +117,37 @@ nothing changed. Tests rely on explicit seeds for determinism. Never fall back t
 every history reaches the stop year with the plan's own portfolio (tested: bands
 collapse onto `proj.values` up to the stop year).
 
-The two mode-specific metric families (survival rate; fundedRate, typicalCoverage,
-condShortDepth, worstYearP10, end values, histogram) were **removed** in v8.35
-(DECISIONS 2026-12-03, AUDIT 2026-12-03 R1–R4). Both modes now report the same three
-figures from `mcRiskStats(histories, gl)` (pure, hand-tested), on one quantity:
-`row.shortfall` from the engine — net € a year is missing to pay its budget (% mode:
-`max(0, swrTarget − swrIncome)` + unpaid; fixed: unpaid once portfolio and cash are
-gone, incl. working years), deflated to today's money.
+The older metric families (survival rate; fundedRate, typicalCoverage, condShortDepth,
+worstYearP10, end values, histogram) were **removed** in v8.35 (DECISIONS 2026-12-03).
+Three figures come from `mcRiskStats(histories, gl)` (pure, hand-tested), on one
+quantity: `row.shortfall` from the engine, the net € a year cannot pay once portfolio
+and cash are gone (working years included), deflated to today's money.
 
 | Field | Definition |
 |---|---|
-| `shortRate` | share of histories with a year where `shortfall > (1 − SHORT_LIMIT) × rowCost(row)`, `SHORT_LIMIT` = 0.9 |
+| `shortRate` | share of histories with a year where `guardCut + shortfall > (1 − SHORT_LIMIT) × budgetFull + 1` (`budgetFull` = the budget before the cut, else `rowCost(row)`), `SHORT_LIMIT` = 0.9. A cut alone is never a short year; with an unpaid part it counts toward the 10% |
 | `shortPerYear`, `shortPerYearPct` | pooled over those short years of all histories: mean deflated shortfall, and Σ shortfall ÷ Σ budget |
 | `badCase` | mean of the largest ceil(N/10) per-history lifetime totals (all shortfall, small dips included) |
 | `budgetYear` | the deterministic plan's mean retirement `rowCost` in today's € (to express `badCase` in years) |
 
-Properties to keep: bounded; does not saturate over the horizon (owner-shaped household:
-`shortRate` 40% → 22% → 8% for stop ages +0/+3/+6); a later stop age never raises
-`badCase` on the same paths (tested). The v6.6 lesson still applies to any new metric:
-bounded, non-saturating, not dominated by lucky late-life outliers (the shortfall is
-one-sided, so surpluses cannot buy back short years).
+With a fixed budget a short year only happens once the money has run out, so
+`shortRate` is in practice the share of histories that run out before life
+expectancy (97 to 98%, audit 2026-12-17 F3).
+
+Properties to keep: bounded; does not saturate over the horizon; a later stop age never
+raises `badCase` on the same paths (tested). The v6.6 lesson still applies to any new
+metric: bounded, non-saturating, not dominated by lucky late-life outliers (the
+shortfall is one-sided, so surpluses cannot buy back short years).
 
 ## Staleness and the UI boundary (v8.30: background runs on Results)
 
 There is no Run button. `recalc()` calls `markMcStale()` **before** drawing (bumps the
 input generation `gen`, so every cached result is now stale and paints dimmed) and
 `scheduleMcRun()` at the end (600 ms debounce). `startRun` in `js/ui/mcTab.js` takes
-recalc's own `state.lastScenarios`/`state.lastGl` (the automatic stop ages, never a
-re-read of the form), terminates any older worker (latest wins) and posts one job to
-`js/mcWorker.js`, which only calls `runMonteCarloOrdered` with the active scenario
-first. Each result is stored as `{gen, r}` and shown undimmed only when `gen` matches
+recalc's own `state.lastDetStops`/`state.lastGl` (the average-markets stop ages, never
+a re-read of the form), terminates any older worker (latest wins) and posts one job to
+`js/mcWorker.js`, which only calls `runConfidenceOrdered` with the active scenario
+first. Each result is stored as `{gen, r, age, found}` and shown undimmed only when `gen` matches
 the inputs on screen (T5). Fallback when no module worker: the same function on the
 page, one scenario per task. `cfg.recenter` is hard-wired `true`. Scenarios with a
 blocking missing input are not run ("—"). Consumers: `mcBandsFor(i)` → the range on
@@ -146,33 +159,23 @@ call `markMcStale()` and `scheduleMcRun()` too.
 ## Validating a change
 
 1. `node --test tests/*.test.mjs` — covers array alignment, PRNG reproducibility,
-   recentering convergence, seed determinism, band ordering, and mode-gating of metrics.
-2. **Convergence check** (run from repo root; verified): metrics must stabilise as sims
-   grow — with the engine-test fixture globals (`makeGl` in `tests/montecarlo.test.mjs`)
-   and `blockLen:5, recenter:true, seed:42`, `fundedRate` came out 0.199 / 0.205 /
-   0.204 / 0.205 and `typicalCoverage` 0.690 / 0.691 / 0.688 / 0.689 at 500/1000/2000/
-   4000 sims. Drift beyond ~2 pp between 2000 and 4000 sims, or a metric trending
-   monotonically with N, means an unstable definition:
+   recentering convergence, seed determinism, band ordering, `mcRiskStats` by hand,
+   the guardrail by hand and `mcFindStopAge`.
+2. **Convergence check** (run from repo root; verified v8.40): metrics must stabilise
+   as sims grow. With the golden fixture (`baseGl({wdMode:'fixed', guardCut:0.1})`,
+   `baseSc({retAge:50})`), `blockLen:5, recenter:true, seed:42`: `shortRate`
+   0.222 / 0.230 / 0.230 / 0.231 and `shortPerYearPct` 0.692 at 500/1000/2000/4000
+   sims; `badCase` 243k–252k. Drift beyond ~2 pp between 2000 and 4000 sims, or a
+   metric trending monotonically with N, means an unstable definition:
 
 ```sh
 node -e "
-import('./js/montecarlo.js').then(({runMonteCarlo}) => {
-  const gl = { currentAge:35, lifeExp:90, baseYear:2026, spendNow:3000, spendRet:2400,
-    inflation:0.02, gainFrac:0.25, stockRet:0.07, bondRet:0.03, stockAlloc:1,
-    bondAllocRet:0.4, taxRate:0.30, pensionAmt:700, pensionAge:67, cash:10000,
-    cashReturn:0.01, windfalls:[], wdMode:'swr', swr:0.04, invested:150000,
-    partnerInc:1800, partnerRetAge:65, partnerPension:500, partnerPensionAge:67,
-    partnerSpendMult:1.5, partnerAgeOff:0, propBuyYear:2032, propPrice:300000,
-    propDownPct:0.2, propTxCostPct:0.08, propMortgageRate:0.035, propMortgageTerm:25,
-    propRentSaved:1000, childBirthYear:2034, childCostYearly:9000,
-    childCostUntilAge:22, childMaternityMonths:6, childMaternityIncome:2000 };
-  const scenarios=[{id:1,retAge:45,income:5000,chgYear:null,chgInc:null,
-    hasPartner:false,hasProp:false,hasChild:false}];
+Promise.all([import('./js/montecarlo.js'),import('./tests/golden-cases.mjs')]).then(([M,G]) => {
+  const gl = G.baseGl({ wdMode:'fixed', guardCut:0.1 }), sc = G.baseSc({ retAge: 50 });
   for (const sims of [500,1000,2000,4000]) {
-    const [r]=runMonteCarlo(scenarios,gl,{sims,blockLen:5,recenter:true,seed:42});
-    console.log(sims,'fundedRate',+r.fundedRate.toFixed(3),
-      'typicalCoverage',+r.typicalCoverage.toFixed(3),
-      'worstYearP10',+r.worstYearP10.toFixed(3),'medianEnd',Math.round(r.medianEnd));
+    const paths = M.mcBuildPaths(gl,{sims,blockLen:5,recenter:true,seed:42});
+    const r = M.mcRunScenario(sc,gl,paths,{});
+    console.log(sims,'shortRate',+r.shortRate.toFixed(3),'shortPerYearPct',+r.shortPerYearPct.toFixed(3),'badCase',Math.round(r.badCase));
   }
 });"
 ```

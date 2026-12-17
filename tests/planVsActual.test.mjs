@@ -56,7 +56,9 @@ test('a saved version freezes each scenario\'s path; a later assumption change d
   const gl = baseGl(), sc = baseSc({ retAge: 50 }), p = project(sc, gl);
   const saved = Date.UTC(2026, 10, 26);
   const r = resultsOf([sc], [p], [{ found: true }], ['A'], saved)[0];
-  assert.equal(r.path.y0, 2026); assert.equal(r.path.t0, +fracYear(saved).toFixed(4));
+  assert.equal(r.path.y0, 2026);
+  // v8.40: point 0 is the portfolio's date (here 1 January: yearElapsed 0), points k ≥ 1 are 1 January
+  assert.equal(r.path.t0, 2026); assert.equal(r.path.cal, 1);
   assert.equal(r.path.v.length, p.values.length);
   r.path.v.forEach((x, i) => { assert.equal(x % 100, 0); assert.ok(Math.abs(x - p.values[i]) <= 50); });   // rounded to €100
   const frozen = JSON.stringify(r.path);

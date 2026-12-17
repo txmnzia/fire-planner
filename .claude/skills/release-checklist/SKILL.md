@@ -25,9 +25,8 @@ Manual smoke flows to click through (inline-handler bugs — a function missing 
 - **All 4 tabs** (Changes, Scenarios, Results, Explanation): each renders, no
   console errors, charts appear on Results and the Monte Carlo range, tiles and grid
   row reach "up to date" on their own (v8.30, no Run button).
-- **Both withdrawal modes**: toggle Fixed Amount ↔ % of Portfolio; cards switch between
-  On Track/Gap and Funded/Short chips; the Monthly Spending (retirement) field stays
-  visible in % mode (AUDIT.md F8).
+- **Today vs 1 January** (v8.40): the stop ages are computed from the IBKR date (or
+  today); a change near a year end must not jump the ages by a year.
 - **A scenario feature toggle** (e.g. With Partner on scenario A): card numbers change,
   Results follow.
 - **An input edit persisting across reload**: change a value, wait a beat, reload —

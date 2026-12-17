@@ -35,23 +35,25 @@ truth for units. Rates arrive **already divided by 100** (decimals); money input
 | `invested` | EUR, investable portfolio today (`state.ibkrTotal`) |
 | `cash`, `cashReturn` | EUR reserve outside the portfolio; decimal rate p.a. |
 | `lifeExp`, `baseYear` | simulation ends at age `lifeExp`; year 0 of the plan |
+| `yearElapsed` | v8.40: 0–1, how far into `baseYear` today (the portfolio's date) is; the first row only has `w = 1 − yearElapsed` of a year (absent = 0) |
 | `spendNow`, `spendRet` | No longer read (v8.23: the Simple model is gone). Spending is `samPersonalNow/Ret`, `sharedNow`, `soloShared` (two-person) |
 | `inflation`, `stockRet`, `bondRet` | decimals p.a.; returns are **geometric/CAGR** |
 | `stockAlloc` | decimal stock share today (`1 − bondAllocNow/100`) |
 | `bondAllocRet` | decimal bond share at retirement (glide-path endpoint) |
-| `taxRate` | decimal flat CGT rate, from `COUNTRY_TAX[retCountry]` (I13) |
+| `taxRate`, `residence` | decimal flat CGT rate on the gain part, from `COUNTRY_TAX` (`js/taxTable.js`, I13); per year via `taxRateAt(gl, yr)` |
 | `gainFrac` | decimal 0–0.99, unrealized-gain share of the portfolio **today** — only the seed for cost basis (I1) |
-| `pensionAmt`, `pensionAge` | EUR/month today's money (gross); age it starts |
+| `pensionAmt`, `pensionAge`, `pension2Amt`, `pension2Age`, `pensionsMore` | EUR/month today's money, **net** (`pensionNet` in `getGlobals`); age each starts; `scGl` adds rights earned until the stop (`accruedPensions`) |
 | `windfalls` | array of `{yr, amt}` — nominal EUR landing in calendar year `yr` |
-| `wdMode`, `swr` | `'fixed'` or `'swr'`; decimal withdrawal rate |
+| `wdMode`, `swr`, `guardCut` | `wdMode` always `'fixed'` since v8.38 (the `'swr'` branches are dormant, ENGINE.md 4.9); `swr` only sets your share-income for her share in retirement; `guardCut` = the bad-year guardrail cut (decimal, default 0.10) |
 | `partnerInc`, `partnerRetAge`, `partnerPension`, `partnerPensionAge` | EUR/month; partner's own ages |
-| `partnerSpendMult` | household spending multiplier when `sc.hasPartner` |
+| `samPersonalNow/Ret`, `samPaysIn`, `partnerPaysIn`, `sharedNow/Ret`, `yearlyItems(Ret)`, `retMult` | your spending, one model (v8.8): your own, the joint account, yearly items, the change once you stop |
 | `partnerAgeOff` | years; **partnerAge = yourAge + partnerAgeOff** (from `partnerBirthYear`, 0 if unset) |
 | `propBuyYear`, `propPrice`, `propDownPct`, `propTxCostPct`, `propMortgageRate`, `propMortgageTerm`, `propRentSaved` | property model; pcts/rates are decimals; rent saved is EUR/month today's money |
 | `childBirthYear`, `childCostYearly` (EUR/**year**), `childCostUntilAge`, `childMaternityMonths`, `childMaternityIncome` (EUR/month) | child model |
 
-`sc` (one of five scenarios): `id` (1–5), `retAge`, `income` (EUR/month net, scenario
-override or `baseIncome`), `chgYear`/`chgInc` (nullable income change), and the feature
+`sc` (one of five scenarios): `id` (1–5), `retAge`, `income` (EUR/month take-home,
+`baseIncome`), `payChanges` (`[{from, to, amt, gross}]`, the latest started wins),
+`rentMoves`/`residence` (plans switched on for it), and the feature
 flags `hasPartner`/`hasProp`/`hasChild` (from `features` in `js/state.js` — the partner/
 property/child *parameters* are global; the flags decide per-scenario whether they apply).
 
@@ -67,74 +69,59 @@ see the `monte-carlo` skill); `gainFracAtRet` is captured from the tracked cost 
 the first iteration with `yr >= retYear`, *before* that year's transactions; windfalls
 for the year are summed; a `row` object is initialised.
 
-**Accumulation branch (`yr < retYear`):** income = `sc.income×12×infl` (or `chgInc` from
-`chgYear`), adjusted by `incomeInYear()` for parental leave (inflation-adjusted — F10),
-plus partner salary while `age+off < partnerRetAge` and partner pension once
-`age+off >= partnerPensionAge` (F11: always `age+off`, never `age`). Spending =
-`spendNow×12×infl×(partner mult)` + child costs + property purchase/mortgage − rent
-saved. `netFlow` lands on the portfolio after growth; a negative overflow drains `cashVal`
-and then sets `infeasibleYear` (the I5 deficit chain — never a bare clamp). Cost basis:
-positive `netFlow` and windfalls add at full value; a negative `netFlow` reduces it
-proportionally to the fraction sold (I7). In anchored mode, `pastOverride()` replaces
-income/spending with real history for years before `baseYear`.
+**First row (v8.40):** `w = 1 − gl.yearElapsed` for `yr === baseYear` (not anchored),
+else 1. Growth uses `rY = (1+r)^w − 1`, cash `(1+cashReturn)^w`, and every yearly flow
+(pay, spending, child, loan, ownership, rent saved, pensions, the budget; `scaleTp` for
+the partner) × `w`; a purchase or a windfall counts in full. The German fund tax is
+priced for the whole year on an estimate of the 1 January value.
+
+**Accumulation branch (`yr < retYear`):** pay = `payIncomeAt(sc, yr)×12×infl` (the latest
+started pay change, else `sc.income`), adjusted by `incomeInYear()` for your parental
+leave (inflation-adjusted — F10). Alone: spending = `soloSpend(gl, false, yr)×12×infl`
++ child − rent saved + loan + ownership + purchase. With the partner: `twoPersonCost`
+gives your cost after her contribution (her income only sets her share, never your
+income). `netFlow` lands on the portfolio after growth; a negative net flow is a sale
+taxed on its gain part (I2c), overflowing into `cashVal` and then `infeasibleYear` (I5).
+Cost basis: positive `netFlow` and windfalls add at full value; a sale reduces it
+proportionally (I7). In anchored mode, `pastOverride()` replaces pay/spending with real
+history for years before `baseYear`.
 
 **Retirement branch (`yr >= retYear`):** grows the portfolio first
 (`portAfterGrowth`), recomputes `gainFracNow` from tracked basis, derives
-`netFrac = 1 − gainFracNow×taxRate` (€ received per € sold). Builds the year's `budget`
-(same composition as `yearOneBudget` — keep them in lockstep, I2) and `otherInc`
-(state pension, partner pension, partner salary until *their* retirement — I9). Then:
-
-- `wdMode === 'swr'`: `potentialGross = portAfterGrowth×swr` is *available*; only
-  `needGross = max(0, budget−otherInc)/netFrac` is actually sold (`min` of the two, I6);
-  a retirement-era property purchase is grossed up and funded regardless;
-  `surplus = max(0, otherInc−budget)` is reinvested (and added to basis).
-  `row.swrIncome = potentialGross×netFrac + otherInc` and `row.swrTarget = budget` are
-  what Monte Carlo's funding ratio consumes.
-- `wdMode === 'fixed'`: `needNet = budget + purchaseCost − otherInc`; if positive, sell
-  `needNet/netFrac`; if negative the surplus is reinvested.
-
-A `gross` exceeding `portAfterGrowth` drains cash and can set `infeasibleYear` (I5);
-`fractionSold` shrinks cost basis; surplus adds to it.
+`netFrac = 1 − gainFracNow×taxRateAt(yr)`. Builds the year's `budget` (same composition
+as `yearOneBudget`, I2; with the partner `twoPersonCost(...).samCost`) and records it as
+`row.budgetFull`; `otherInc` = your pensions only. Then (fixed, the only live branch):
+`row.wrNeed = (budget − otherInc)/w ÷ (portfolio + cash at the start)`; with
+`opts.guardWR0 > 0` (Monte Carlo only), `wrNeed > 1.2 × guardWR0` and 15+ years left,
+the living part of the budget is cut by `gl.guardCut` (`row.guardCut`).
+`needNet = budget + purchaseCost − otherInc`; if positive, sell `needNet/netFrac`; if
+negative the surplus is reinvested (I6). A `gross` exceeding `portAfterGrowth` drains
+cash; once cash is gone the unpaid part is `row.shortfall` and `infeasibleYear` is set.
 
 **Outputs:** `years[]`, `values[]` (**start-of-year** net worth `portfolioBefore +
-cashBefore`; the last year's end state exists only in `finalNetWorth` — test both, T4),
-`fireNums[]` (per-year DCF targets in fixed-mode retirement, `null` elsewhere,
-backfilled after the loop with `fireTarget`), `allocations[]` (stock % per year),
-`rows[]` (per-year cash-flow ledger — field-by-field table in the `debugging-numbers`
-skill), `retYear`, `gainFracAtRet`, `infeasibleYear`, `finalNetWorth`, and — priced
-*after* the loop with `taxMultRet = 1/max(0.001, 1−gainFracAtRet×taxRate)` —
-`fireTarget` (headline) and `fireTargetAdj` (SWR mode only: `otherIncomeCredit`
-variant; equals `fireTarget` in fixed mode). Headline vs adjusted is a deliberate user
-decision — I4; never credit future income into the headline.
+cashBefore`; `values[0]` is at the portfolio's date, `values[k≥1]` on 1 January; the
+last year's end state exists only in `finalNetWorth` — test both, T4), `fireNums[]`,
+`allocations[]` (stock % per year), `rows[]` (per-year ledger — ENGINE.md 4.8),
+`retYear`, `gainFracAtRet`, `infeasibleYear`, `finalNetWorth`, `yearElapsed`, and the
+DCF `fireTarget` priced after the loop with `taxMultRet` (`fireTargetAdj` equals it).
 
 **Anchored / plan-vs-actual mode:** `opts.startPort` + `opts.startYear` re-base the loop
-at a past net-worth snapshot (treated as all-portfolio, cash 0) and `opts.history`
-supplies real past income/spending overrides. `buildPlanProj(sc, gl, history)` wraps
-this (returns `null` without a pre-`baseYear` snapshot); `planYearsAhead(planProj, gl)`
-converts the plan curve into the "vs Plan" years-ahead figure (position-based on the
-accumulation slope — see commit `629cc2d` for why the FIRE-line-crossing version was
-scrapped).
+at a past net-worth snapshot (treated as all-portfolio, cash 0, full first year) and
+`opts.history` supplies real past income/spending overrides. `buildPlanProj(sc, gl,
+history)` wraps this (returns `null` without a pre-`baseYear` snapshot); it is only the
+fallback when the plan version has no frozen path (`js/ui/planLine.js`).
 
 ## Anatomy of `computeFireTarget(fromAge, sc, gl, taxMult, opts)`
 
 Returns 0 when `fromAge >= lifeExp`. `taxMult` is a **parameter**: `project()` passes
-`taxMultRet` (from `gainFracAtRet`) for the headline, and the per-year `fireNums` use
-that year's `gainFracNow` — the function itself never picks a gain fraction (I1).
-
-- **SWR branch (`gl.wdMode === 'swr'`)**: `target = max(0, yearOneBudget − pensions
-  already flowing at fromAge (yours, and partner's using age+off)) × taxMult / swr`.
-  With `opts.otherIncomeCredit` it additionally subtracts `incomeCredit()` PVs of the
-  state pension starting later, the partner pension starting later, and partner salary
-  until `partnerRetAge − off` — that is the **adjusted** number only (I4).
-- **DCF branch (fixed mode)**: two-period growing-annuity PV (`annuityPV`) — full
-  spending until `pensionAge`, spending net of pension after — discounted at
-  `rFrom = portReturnAt(gl, fromAge, sc.retAge)`, **plus** `childCostPV()` and
-  `propNetPV()` (purchase + flat mortgage − inflation-growing rent saved), **minus**
-  `partnerPenCredit()` (partner pension + partner salary PVs). Every flow is scaled by
-  `taxMult`, credits included — income outside the portfolio replaces grossed-up
-  withdrawals, so credits carry the same multiplier.
-
-Windfalls appear nowhere here — by design (I8).
+`taxMultRet` (from `gainFracAtRet`) — the function itself never picks a gain fraction
+(I1). The live path (fixed) sums year by year (`dcfLoop`; with the partner
+`partialTargetTwo`): each year's net need (alone: spending − pensions, + health, child,
+loan, ownership − rent saved; partner: `selfFundedCost(...).samCost − pensions`) ×
+`tmAt(k+1)` (the rising gain fraction, the rate where you live that year) ÷
+`(1+rFrom)^(k+1)`, plus a home bought at or after the stop. `opts.closedForm` keeps the
+pre-v8.5 annuity form for the equivalence test only. Windfalls appear nowhere here — by
+design (I8). The `wdMode === 'swr'` branches are dormant.
 
 ## Who consumes `project()` — change it and you change all of them
 
@@ -142,26 +129,24 @@ Windfalls appear nowhere here — by design (I8).
 `renderSummaryTiles` (v8.32: the only results view) via `computeCardMetrics` (`js/ui/cards.js`),
 `buildChart`/`buildFlowChart` (`js/ui/charts.js` — `values`, `fireTarget`, `rows`,
 `retYear`), `renderTable` (`js/ui/table.js` — every `rows[]` field plus `values` and
-`allocations`). `runMonteCarlo` in `js/montecarlo.js` calls it once per simulated path
-(`opts.returnSeq`), and `js/ui/mcTab.js` calls it again for the reference `fireTarget`.
+`allocations`). `mcRunScenario` in `js/montecarlo.js` calls it once for the plan and
+once per simulated path (`opts.returnSeq`, `opts.guardWR0`), for every candidate stop
+age of `mcFindStopAge`; `with90` (cards.js) reads `values` at the 90% age.
 There is no engine change that affects "just one tab". Run the agreement-matrix grep
 from `financial-invariants` before and after.
 
 ## How to make a change safely
 
 1. **Baseline.** Run the "Quick numeric self-check" snippet from `financial-invariants`
-   and record `fireTarget`, `fireTargetAdj`, `gainFracAtRet`, `finalNetWorth`,
-   `infeasibleYear`, `budget`. Do it for **both** modes (verified reference values for
-   the test fixtures: swr → fireTarget 1,189,372, adj 1,073,590, gainFracAtRet 0.464,
-   finalNW 1,267,046, infeasible null; fixed → fireTarget 963,532, finalNW 0,
-   infeasible 2056 — yes, the default fixture legitimately depletes in fixed mode).
+   and record `fireTarget`, `gainFracAtRet`, `finalNetWorth`, `infeasibleYear`, `budget`
+   (verified at v8.40: 1,023,145 / 0.459 / 1,142,557 / null / 41,991).
 2. **Change**, keeping `yearOneBudget` and the retirement-branch `budget` in lockstep
    (I2), new flows through the deficit chain (I5) and cost basis (I7), inflation applied
    (I10), partner ages offset (I9/F11).
 3. **Explain every delta.** Re-run the baseline; each number that moved must be
    explainable from the change, with rough magnitude. An unexplained move in
    `gainFracAtRet` or `budget` means a broken invariant.
-4. **Tests, both modes.** Add a hand-computed expectation to `tests/engine.test.mjs`
+4. **Tests.** Add a hand-computed expectation to `tests/engine.test.mjs`
    (fixtures `makeGl`/`makeSc` there mirror `getGlobals()`/`getScenario()`), then
    `node --test tests/*.test.mjs` and `for f in js/*.js js/ui/*.js; do node --check "$f"; done`.
 5. **Run the `financial-invariants` pre-merge checklist** and update README.md's

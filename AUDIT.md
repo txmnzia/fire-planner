@@ -543,3 +543,15 @@ ran on a scratch copy of `js/`.
 2. F2 (owner decision: trigger rule, and whether cuts appear in the risk figures).
 3. F3 wording and F4 smoothing.
 4. T1, D1, D2.
+
+### Resolution (v8.40)
+
+| # | Status | How |
+|---|---|---|
+| F1 | **Fixed** | `gl.yearElapsed` from the IBKR date (or today): the first row is weighted `w = 1 − yearElapsed` (growth `(1+r)^w`, every yearly flow × w). The frozen plan paths are calendar-aligned (`cal:1`). Tests: `tests/yearElapsed.test.mjs`. |
+| F2 | **Fixed** (owner chose the rule) | Guyton-Klinger capital preservation: cut 10% of the flexible budget when this year's need ÷ pot is 20% above the first retirement year's (`row.wrNeed`, `opts.guardWR0`), never in the last 15 years. Cuts fall from about a third of retirement years to 7 to 15%; the 90% ages move by 0 to +2 years. Cuts stay off the tiles (owner's choice). |
+| F3 | Not changed | Owner kept the current wording. |
+| F4 | Not changed | Owner kept the fixed seed and integer step. |
+| T1 | **Fixed** | `tests/appState.mjs` imports `state` with the app's `?v=`; `stopAge.test.mjs` checks it is the same instance. |
+| D1 | **Fixed** | DECISIONS.md no longer cites the unfiled review. |
+| D2 | **Fixed** | README.md, ARCHITECTURE.md, every skill, the golden test header and the `yearOneBudget` comment updated; ENGINE.md section 11 cleared. |

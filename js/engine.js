@@ -1,5 +1,5 @@
-import { healthPresetMonthly } from "./health.js?v=8.39.3";
-import { accrualGrossMonthly, pensionNet } from "./pensions.js?v=8.39.3";
+import { healthPresetMonthly } from "./health.js?v=8.40";
+import { accrualGrossMonthly, pensionNet } from "./pensions.js?v=8.40";
 // ── MATH ───────────────────────────────────────────────────────────────────
 export function portReturnAt(gl, age, retAge) {
   const sNow=gl.stockAlloc, sRet=1-gl.bondAllocRet;
@@ -205,6 +205,15 @@ export function pensionList(gl) {
 }
 
 const clamp01 = x => Math.max(0, Math.min(1, x));
+// The money parts of a twoPersonCost result for a part w of a year (v8.40: the first
+// year runs from today, not from 1 January). The share and her income stay yearly.
+const TP_MONEY = ['samPersonal', 'sharedBase', 'partnerPersonal', 'child', 'mortgage', 'ownership', 'rentSaved', 'shared', 'health', 'contrib', 'samCost'];
+function scaleTp(tp, w) {
+  if (w === 1) return tp;
+  const o = { ...tp };
+  for (const k of TP_MONEY) if (typeof o[k] === 'number') o[k] *= w;
+  return o;
+}
 
 // Partner's share of shared costs once either of you has stopped working:
 // her income / (her + your income); 0 when neither has any income. No floor or
@@ -417,8 +426,8 @@ export function soloSpend(gl, retired, yr) {
 
 // Full annual retirement budget in the first year of retirement at fromAge:
 // base spending (with partner multiplier) plus child costs, mortgage and rent
-// savings active in that year. Used by the %-of-portfolio FIRE target, the
-// scenario-card target, and (per year) the Monte Carlo funding ratio.
+// savings active in that year. One definition with the retirement branch of
+// project() (row.budgetFull); consistency.test.mjs checks the first row equals it.
 //
 // Two-person model (gl.partnerModel === 'two'): for a partner scenario the
 // budget is YOUR net cost (your personal spending + shared costs − the
@@ -760,8 +769,11 @@ export function computeFireTarget(fromAge, sc, gl, taxMult, opts) {
   return Math.round(Math.max(0, pv1+pv2 + childCostPV() + propNetPV()));
 }
 
-// v8.38 guardrail trigger: the withdrawal rate 20% above the plan's (Guyton-Klinger)
+// Bad-year guardrail (v8.40, owner, audit 2026-12-17 F2: Guyton-Klinger's capital-
+// preservation rule): cut when this year's withdrawal rate is more than 20% above the
+// rate of the first retirement year, except in the last 15 years of the plan.
 export const GUARD_TRIGGER = 1.2;
+export const GUARD_LAST_YEARS = 15;
 export function project(sc, gl, opts) {
   gl = scGl(gl, sc);
   opts = opts || {};
@@ -785,6 +797,12 @@ export function project(sc, gl, opts) {
   // modelled (it sets her share of shared costs); her savings are not.
   const twoP = !!sc.hasPartner;   // v8.23: one model
   const fireNumMult = [];
+  // v8.40 (audit 2026-12-17 F1): "today" is gl.yearElapsed (0-1) into baseYear, the
+  // date of the portfolio figure. The first row only has the rest of the year left:
+  // growth and every yearly flow in it are scaled to that part (one-off events such
+  // as a purchase or a windfall are not). 0 = 1 January, the pre-v8.40 behaviour.
+  // An anchored plan curve starts on a 1 January snapshot: full years.
+  const firstW = (!anchored && loopStart === startYear) ? 1 - Math.min(0.999, clamp01(gl.yearElapsed || 0)) : 1;
 
   // mortgage amortisation
 
@@ -835,6 +853,9 @@ export function project(sc, gl, opts) {
     const r = (opts.returnSeq && opts.returnSeq[t])
       ? sf*opts.returnSeq[t].stock + (1-sf)*opts.returnSeq[t].bond
       : portReturnAt(gl,age,sc.retAge);
+    const w = yr === startYear ? firstW : 1;                 // part of this year still ahead (v8.40)
+    const rY = w === 1 ? r : Math.pow(1+r, w) - 1;           // growth over that part
+    const cashR = w === 1 ? gl.cashReturn : Math.pow(1+gl.cashReturn, w) - 1;
 
     // Capture the gain fraction the portfolio actually has when retirement starts;
     // the FIRE target's tax gross-up is priced with it after the loop.
@@ -883,8 +904,11 @@ export function project(sc, gl, opts) {
     // a windfall switched off for this scenario (w.off holds scenario ids, v8.4) doesn't arrive
     const windfall = (gl.windfalls||[]).filter(w=>w.yr===yr && !(w.off && w.off.includes(sc.id))).reduce((s,w)=>s+w.amt,0);
     const portfolioBefore=portfolio, cashBefore=cashVal;
-    const portGrowth=Math.round(portfolio*r), cashGrowth=Math.round(cashVal*gl.cashReturn);
-    const vb = vorabAt(gl, yr, portfolio, r);   // v8.28: German yearly fund tax (0 elsewhere)
+    const portGrowth=Math.round(portfolio*rY), cashGrowth=Math.round(cashVal*cashR);
+    // v8.28: German yearly fund tax (0 elsewhere). It is owed for the whole year on the
+    // 1 January value; part-way through the first year that value is estimated by
+    // taking the year's growth so far back off today's (v8.40).
+    const vb = vorabAt(gl, yr, w === 1 ? portfolio : portfolio/Math.pow(1+r, 1-w), r);
     const row={yr,age,phase:yr<retYear?"acc":"ret",portReturn:portGrowth,cashReturn:cashGrowth,windfall,
       income:0,spending:0,netFlow:0,pension:0,withdrawal:0,taxPaid:0,childCost:0,vorabTax:Math.round(vb.tax),
       cashVal:cashBefore,mortgagePayment:0,rentSavings:0,extraCost:0,partnerPension:0};
@@ -905,26 +929,28 @@ export function project(sc, gl, opts) {
         annSpendNow = ov.sp*12; childCost = 0; // real past spending (includes living costs)
       } else if (twoP) {
         // her real share holds while your pay is today's (no pay change, no parental leave)
-        tp = twoPersonCost(yr, sc, gl, annInc, herDraw, false, false, Math.abs(annInc - sc.income*12*infl) > 0.5);
+        tp = scaleTp(twoPersonCost(yr, sc, gl, annInc, herDraw, false, false, Math.abs(annInc - sc.income*12*infl) > 0.5), w);
+        annInc *= w;
         annSpendNow = tp.samPersonal + tp.shared - tp.child - tp.mortgage - tp.ownership + tp.rentSaved;
         childCost   = tp.child;
       } else {
-        annSpendNow = soloSpend(gl, false, yr)*12*infl;
-        childCost   = childCostInYear(yr);
+        annInc     *= w;
+        annSpendNow = soloSpend(gl, false, yr)*12*infl*w;
+        childCost   = childCostInYear(yr)*w;
       }
       // property
       let extraCost=0, mortgageAnn=0, rentSavingsAnn=0, ownAnn=0;
       if (sc.hasProp) {
         if (yr===gl.propBuyYear) { extraCost=purchaseCostFor(gl, sc); row.extraCost=extraCost; }
-        mortgageAnn=mortgagePaymentAt(gl, yr); row.mortgagePayment=Math.round(mortgageAnn);
-        ownAnn=ownershipAnnual(gl, sc, yr); row.ownership=Math.round(ownAnn);
-        if (yr>=gl.propBuyYear) { rentSavingsAnn=rentSavedMonthly(gl, sc, yr)*12*infl; row.rentSavings=Math.round(rentSavingsAnn); }
+        mortgageAnn=mortgagePaymentAt(gl, yr)*w; row.mortgagePayment=Math.round(mortgageAnn);
+        ownAnn=ownershipAnnual(gl, sc, yr)*w; row.ownership=Math.round(ownAnn);
+        if (yr>=gl.propBuyYear) { rentSavingsAnn=rentSavedMonthly(gl, sc, yr)*12*infl*w; row.rentSavings=Math.round(rentSavingsAnn); }
       }
       const netFlow = tp
         ? annInc - tp.samCost - extraCost          // your net cost = personal + shared − her contribution
         : annInc-annSpendNow-childCost-extraCost-mortgageAnn-ownAnn+rentSavingsAnn;
-      cashVal = cashVal*(1+gl.cashReturn);
-      const pag = portfolio*(1+r)+windfall-vb.tax;     // portfolio after growth, windfall and the yearly fund tax
+      cashVal = cashVal*(1+cashR);
+      const pag = portfolio*(1+rY)+windfall-vb.tax;     // portfolio after growth, windfall and the yearly fund tax
       costBasis += windfall + vb.base;
       let portEnd;
       if (netFlow >= 0) { portEnd = pag+netFlow; costBasis += netFlow; }
@@ -952,31 +978,33 @@ export function project(sc, gl, opts) {
       row.income=Math.round(annInc); row.spending=Math.round(annSpendNow); row.childCost=Math.round(childCost); row.netFlow=Math.round(netFlow);
 
     } else {
-      cashVal=cashVal*(1+gl.cashReturn);
-      const portAfterGrowth=portfolio*(1+r)+windfall-vb.tax;   // v8.28: less the yearly fund tax
+      cashVal=cashVal*(1+cashR);
+      const portAfterGrowth=portfolio*(1+rY)+windfall-vb.tax;   // v8.28: less the yearly fund tax
       if (windfall>0) costBasis+=windfall;
       costBasis += vb.base;
       const gainFracNow=portAfterGrowth>0?Math.max(0,Math.min(1,(portAfterGrowth-costBasis)/portAfterGrowth)):0;
       const netFrac=Math.max(0.001,1-gainFracNow*taxRateAt(gl, yr));   // € received per € withdrawn (v8.11: rate where you live that year)
       // Non-portfolio income: state pension, partner pension, and partner salary —
       // the partner keeps earning after YOUR retirement until their own retirement age.
-      const pAnn = pensionMonthlyAt(gl, age)*12*infl;
+      const pAnn = pensionMonthlyAt(gl, age)*12*infl*w;
       let partnerPensionAnn=0, partnerSalAnn=0;
 
       // property cash flows continue into retirement
       let mortgageAnnRet=0, rentSavingsAnnRet=0, purchaseCost=0, ownAnnRet=0;
       if (sc.hasProp) {
         if (yr===gl.propBuyYear) { purchaseCost=purchaseCostFor(gl, sc); row.extraCost=purchaseCost; }
-        mortgageAnnRet=mortgagePaymentAt(gl, yr); row.mortgagePayment=Math.round(mortgageAnnRet);
-        ownAnnRet=ownershipAnnual(gl, sc, yr); row.ownership=Math.round(ownAnnRet);
-        if (yr>=gl.propBuyYear) { rentSavingsAnnRet=rentSavedMonthly(gl, sc, yr)*12*infl; row.rentSavings=Math.round(rentSavingsAnnRet); }
+        mortgageAnnRet=mortgagePaymentAt(gl, yr)*w; row.mortgagePayment=Math.round(mortgageAnnRet);
+        ownAnnRet=ownershipAnnual(gl, sc, yr)*w; row.ownership=Math.round(ownAnnRet);
+        if (yr>=gl.propBuyYear) { rentSavingsAnnRet=rentSavedMonthly(gl, sc, yr)*12*infl*w; row.rentSavings=Math.round(rentSavingsAnnRet); }
       }
 
-      let childCost=childCostInYear(yr);
+      annRetSpend *= w;
+      let childCost=childCostInYear(yr)*w;
       let budget=Math.max(0, annRetSpend+childCost+mortgageAnnRet+ownAnnRet-rentSavingsAnnRet);
       if (twoP) {
         // your net cost, with your share-income = pension + start-of-year sustainable draw
-        tp = twoPersonCost(yr, sc, gl, pAnn + samDrawStart, herDraw, true);
+        // (full-year amounts for the share, then the part of the year left, v8.40)
+        tp = scaleTp(twoPersonCost(yr, sc, gl, pAnn/w + samDrawStart, herDraw, true), w);
         annRetSpend = tp.samPersonal + tp.shared - tp.child - tp.mortgage - tp.ownership + tp.rentSaved;
         childCost = tp.child;
         budget = Math.max(0, tp.samCost);
@@ -997,7 +1025,7 @@ export function project(sc, gl, opts) {
           ? Math.max(0, budget - Math.max(0, twoPersonCost(yr, sc, gl, pAnn + samDrawStart, herDraw, true, true).samCost))
           : Math.min(budget, childCost + mortgageAnnRet + healthAnn);
         const permBudget = Math.max(0, budget - tempCost);
-        const saGrown = Math.min(portAfterGrowth, (setAside || 0)*(1+r));
+        const saGrown = Math.min(portAfterGrowth, (setAside || 0)*(1+rY));
         const potentialGross=Math.max(0, portAfterGrowth-saGrown)*gl.swr;   // v8.24: not on the set-aside
         const permNeedGross=Math.max(0,permBudget-otherInc)/netFrac;
         const tempNeed=Math.max(0, tempCost - Math.max(0, otherInc-permBudget));
@@ -1009,16 +1037,22 @@ export function project(sc, gl, opts) {
         row.swrTarget=Math.round(budget);
         row.setAside = Math.round(saGrown);   // reserve this year (after growth), not drawn on
       } else {
-        // v8.38 guardrail (owner, DECISIONS 2026-12-03; Guyton-Klinger capital-
-        // preservation rule, one step, capped): when the money is more than ~17%
-        // behind the plan's own path this year (= the withdrawal rate 20% above
-        // what the plan expects), spend (1 − gl.guardCut) of the living costs.
-        // Fixed costs (mortgage, child, ownership, health) are never cut. Only
-        // Monte Carlo passes opts.planValues, so the plan itself never triggers it.
+        // Bad-year guardrail (v8.40, owner, DECISIONS 2026-12-17; Guyton-Klinger's
+        // capital-preservation rule, one capped step). The withdrawal rate this year =
+        // the net need from the portfolio (budget − pensions, no one-off purchase), per
+        // full year, over the money at the start of the year. When it is more than 20%
+        // above the plan's rate in its first retirement year (opts.guardWR0), and more
+        // than GUARD_LAST_YEARS years remain, spend (1 − gl.guardCut) of the living
+        // costs. Fixed costs (mortgage, child, ownership, health) are never cut. Only
+        // Monte Carlo passes opts.guardWR0, so the plan itself never cuts.
+        // (v8.38 compared the money with the plan's path; that path keeps growing, so
+        // it cut in about a third of all retirement years, audit 2026-12-17 F2.)
         row.budgetFull=Math.round(budget);
-        const planV = opts.planValues ? opts.planValues[years.length] : null;
-        if (planV != null && (gl.guardCut||0) > 0 && (portfolioBefore+cashBefore) < planV/GUARD_TRIGGER) {
-          const fixedPart = childCost + mortgageAnnRet + ownAnnRet + healthAnn;
+        const assets = portfolioBefore + cashBefore, needYear = Math.max(0, budget - otherInc)/w;
+        row.wrNeed = assets > 0 ? needYear/assets : (needYear > 0 ? Infinity : 0);
+        if (opts.guardWR0 > 0 && (gl.guardCut||0) > 0 && endYear - yr >= GUARD_LAST_YEARS
+            && row.wrNeed > opts.guardWR0*GUARD_TRIGGER) {
+          const fixedPart = childCost + mortgageAnnRet + ownAnnRet + healthAnn*w;
           const cut = Math.max(0, budget - fixedPart) * gl.guardCut;
           budget -= cut; row.guardCut = Math.round(cut);
         }
@@ -1084,7 +1118,8 @@ export function project(sc, gl, opts) {
           fireTarget, fireTargetAdj, fireTargetYearOne: fireAtRetirement, laterRise, gainFracAtRet,
           // v8.2: % mode only — the part of the FIRE number set aside for costs that end
           tempPV: gl.wdMode==="swr" ? tempCostPV(sc.retAge, sc, gl, taxMultRet) + purchasePV(sc.retAge, sc, gl, taxMultRet) : 0,
-          infeasibleYear, finalNetWorth: portfolio+cashVal};
+          infeasibleYear, finalNetWorth: portfolio+cashVal,
+          yearElapsed: 1 - firstW};   // v8.40: values[0] is this far into years[0]; values[k ≥ 1] are 1 January
   return out;
 }
 

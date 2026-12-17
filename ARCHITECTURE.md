@@ -20,16 +20,19 @@ js/
                         plus country tax table and scenario names.
   engine.js             PURE financial engine — no DOM, no shared state. Projection
                         loop, FIRE targets, annuities, mortgage, plan-vs-actual.
-                        Also the two-person household model (partnerModel 'two'):
-                        partnerShare, twoPersonCost, selfFundedCost, household target,
-                        partner ledger (proj.partner / proj.household) — the single
-                        source for every two-person number in the UI.
+                        Also the two-person household model: partnerShare,
+                        twoPersonCost, selfFundedCost (her share of the shared costs;
+                        her money is never your income) — the single source for every
+                        two-person number in the UI. v8.40: the first year runs from
+                        gl.yearElapsed; the bad-year guardrail (opts.guardWR0).
   montecarlo.js         PURE Monte Carlo engine — historical block bootstrap, seeded
                         PRNG, percentile bands. Depends only on engine.js.
-                        mcBuildPaths + mcRunScenario (runMonteCarloOrdered runs the
-                        active scenario first over one shared path set).
+                        mcBuildPaths + mcRunScenario + mcRiskStats; mcFindStopAge
+                        (v8.38: the 90% stop age, bisection) and runConfidenceOrdered
+                        (the worker's job: active scenario first, one shared path set).
+                        runMonteCarlo / runMonteCarloOrdered remain for tests.
   mcWorker.js           v8.30: module Web Worker that only relays a run to
-                        runMonteCarloOrdered and posts each scenario's result.
+                        runConfidenceOrdered (v8.38) and posts each scenario's result.
   recalc.js             Orchestrator: inputs → engine → all renderers, then persistence.
   sync.js               localStorage persistence + Supabase cross-device sync
                         (collectState/applyState, magic-link sign-in, polling).
@@ -37,9 +40,12 @@ js/
   countries.js          Pure (v8.11): country notes, residence periods, rent moves.
   yearEnd.js            Pure (v8.15): year-end amounts to raise and the history row.
   versionsCore.js       Pure (v8.14): snapshots, diffs, impact lines, prompts, review.
-  (engine.js v8.24: rowCost, setAsideSchedule, purchasePV, risingTaxMult; see README)
+  (engine.js: rowCost is the one "your cost in a row"; setAsideSchedule, purchasePV,
+   risingTaxMult, tempCostAt serve only the dormant % mode branches, ENGINE.md 4.9)
   planVsActual.js       Pure (v8.20): frozen plan paths in versions, the plan pick, the
-                        gap and years ahead/behind against the frozen plan.
+                        gap and years ahead/behind against the frozen plan; v8.40:
+                        yearElapsedOf (how far into the plan year "today" is) and
+                        calendar-aligned paths (posOf).
   ibkr.js               Pure (v8.10): IBKR statement parser (total, positions, gain %,
                         as-of date, deposits) and the check-in read-outs.
   pensions.js           Pure (v8.9): pension countries, legal ages, the net rule the plan
@@ -59,22 +65,24 @@ js/
   db.js                 Supabase client (shared txmnzia-dbs project, schema
                         fire_planner), lazy-loaded from a CDN, null when offline.
   ui/
-    controls.js         Tabs, feature toggles, withdrawal-mode switch,
-                        labels, active-scenario selection, mobile nav.
+    controls.js         Tabs, feature toggles, labels, active-scenario selection,
+                        mobile nav (onWdMode only recalcs: there is no mode switch
+                        since v8.38).
     cards.js            computeCardMetrics (single source of card numbers), the
-                        automatic stop ages (earliestStopAge / withStopAges,
-                        run once by recalc; Monte Carlo reuses them), the Scenarios
-                        grid result cells (scenarioGridResults /
-                        the Results summary tiles (renderSummaryTiles: since v8.32
-                        the only place scenario results show).
+                        average-markets stop ages (earliestStopAge / withStopAges,
+                        run once by recalc; the Monte Carlo search starts from them),
+                        withConfidenceAges + with90 (the 90% age and its FIRE number),
+                        scenarioGridResults (formats the tile figures) and the
+                        Results summary tiles (renderSummaryTiles: since v8.32 the
+                        only place scenario results show).
     charts.js           Projection & allocation charts (Chart.js) and shared palette.
                         buildChart(projs, gl, bands) draws the MC range around the plan.
     table.js            Year-by-year detail table + CSV export.
     mcTab.js            Monte Carlo on the Results tab (v8.30): background runs
                         (markMcStale → scheduleMcRun → worker, latest wins, results
                         keyed by input generation), mcBandsFor (chart range),
-                        mcHeadlineHTML (the three risk rows on each tile)
-                        and the distribution tile (histogram).
+                        mcHeadlineHTML (the three risk rows on each tile), confFor
+                        (the 90% stop age for the inputs on screen).
     explanation.js      Explanation tab: scenario-tailored story — lede + stat tiles,
                         visual phase timeline, per-phase chapter cards (today's-€
                         lifestyle meters, funding-mix bars, life-event list), and
@@ -113,6 +121,8 @@ js/
                         her share today, "You really invest" (engine
                         investNowMonthly), and the last-refresh date stamp.
 tests/                  node:test suites: the two pure engines, the v8 golden master
+                        (appState.mjs: the app's own `state` object, imported with the
+                        same ?v= as the code, audit 2026-12-17 T1),
                         (golden.test.mjs + golden-cases.mjs), the scenario grid
                         results, and markup wiring (ids, saved fields, handlers).
   tools/gen-golden.mjs  Regenerates fixtures/v8-golden.json (only in a commit that
@@ -130,12 +140,12 @@ tests/                  node:test suites: the two pure engines, the v8 golden ma
 form inputs ──getGlobals()/getScenario()──▶ plain gl/sc objects
                                               │
                      engine.project(sc, gl) ──┤ (pure: gl.invested carries the
-                     montecarlo.runMonteCarlo │  portfolio; no DOM access)
+                montecarlo.runConfidenceOrdered│  portfolio; no DOM access)
                                               ▼
-recalc() ──────────────▶ renderers (cards, charts, table, labels)
+recalc() ──────────────▶ renderResults(): tiles, charts, table, explanation
    │                                          ▲
    ├── markMcStale() (before drawing) ... scheduleMcRun() ──600 ms──▶ mcWorker.js
-   │        results arrive per scenario ──▶ mcTab paints tiles, chart range
+   │        each scenario's 90% age + risk ──▶ renderResults() again (no new run, no save)
    └── scheduleSave() → localStorage → Supabase ┘ (applyState on load/sync)
 ```
 

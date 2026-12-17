@@ -37,9 +37,8 @@ actual click in the browser, not just page load.
   (`features[s].partner|prop|child`, s = 1..5); toggled via `toggleFeature` in
   `js/ui/controls.js`, mirrored to the DOM by `updateToggleUI`.
 - Chart.js instances stay **module-private** (`let chart, allocChart` in
-  `js/ui/charts.js`; `let mcHistChart` in `js/ui/mcTab.js`). Other modules
-  never touch them directly — they call the exported `resizeResultsCharts()` /
-  `resizeMcCharts()`. Monte Carlo results (`results`, `gen`, `mcGl`, the worker) are
+  `js/ui/charts.js`; the MC histogram and `resizeMcCharts()` are gone since v8.35). Other
+  modules never touch them directly; they call the exported `resizeResultsCharts()`. Monte Carlo results (`results`, `gen`, `mcGl`, the worker) are
   likewise module-private to `js/ui/mcTab.js`. Do not move any of these onto `state`.
 
 ## Import cycles — intentional, and what keeps them safe
@@ -112,8 +111,8 @@ the `financial-invariants` skill before touching it.
   Gotcha: `COLORS` duplicates the CSS `--s1c…--s5c` values; if you change one, change
   both (CSS drives cards/tiles/dots, JS drives canvases).
 - Tab switching hides panels with `display:none`, so charts on a hidden tab have zero
-  size. `switchTab` in `js/ui/controls.js` calls `resizeResultsCharts()` and
-  `resizeMcCharts()` 50 ms after activating Results. A new chart on a new tab
+  size. `switchTab` in `js/ui/controls.js` calls `resizeResultsCharts()` 50 ms after
+  activating Results. A new chart on a new tab
   needs the same resize hook.
 - Custom drawing (retirement labels, reference lines) is done with inline Chart.js
   plugins (`makeRetPlugin`, `retPl`, `refPlugin`) passed via the `plugins:[…]` array.
@@ -122,7 +121,8 @@ the `financial-invariants` skill before touching it.
 
 - Stop ages are automatic since v8.1: `withStopAges()` (js/ui/cards.js) sets each
   scenario's `retAge` to its earliest funded age; `recalc()` calls it once and
-  `mcTab.js` reuses `state.lastScenarios`. `s{n}_ret` is now a hidden input that only keeps the saved value.
+  `mcTab.js` reads `state.lastDetStops` (the average-markets stop ages) and searches the
+  90% age from there (`runConfidenceOrdered`). `s{n}_ret` is now a hidden input that only keeps the saved value.
 - Element id conventions: per-scenario inputs are `s{n}_ret` (hidden), `s{n}_inc`, `s{n}_chgYear`,
   `s{n}_chgInc`, names `sc{n}name`, toggle switches `tog{n}_partner|prop|child`,
   n = 1..5 (v8 grid; no `scr{n}_*` result cells since v8.32;

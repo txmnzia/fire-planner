@@ -9,7 +9,7 @@ import { project, yearOneBudget, soloSpend } from '../js/engine.js';
 import { scenarioIssues, allIssues } from '../js/checks.js';
 import { soloSharedFrom, SOLO_SHARE } from '../js/inputs.js';
 import { scenarioGridResults } from '../js/ui/cards.js';
-import { state } from '../js/state.js';
+import { state } from './appState.mjs';
 import { baseGl, baseSc, goldenCases } from './golden-cases.mjs';
 
 state.nwHistory = [];

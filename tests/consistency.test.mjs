@@ -7,7 +7,7 @@ import { project, yearOneBudget, computeFireTarget, tempCostPV, tempCostAt, purc
   risingTaxMult, portReturnAt, rowCost, twoPersonCost, selfFundedCost, taxRateAt } from '../js/engine.js';
 import { computeCardMetrics, isFunded, earliestStopAge } from '../js/ui/cards.js';
 import { pathOf, vsFrozenPlan, fracYear } from '../js/planVsActual.js';
-import { state } from '../js/state.js';
+import { state } from './appState.mjs';
 import { baseGl, baseSc, goldenCases, prodGl } from './golden-cases.mjs';
 
 state.nwHistory = []; state.versions = [];

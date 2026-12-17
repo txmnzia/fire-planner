@@ -1,10 +1,10 @@
-import { el, eur, fmtK } from "../util.js?v=8.39.3";
-import { scenarioIssues } from "../checks.js?v=8.39.3";
-import { state } from "../state.js?v=8.39.3";
-import { getScenarioName } from "../inputs.js?v=8.39.3";
-import { vsPlanFor } from "./planLine.js?v=8.39.3";
-import { portReturnAt, yearOneBudget, yearOnePermBudget, partnerContributionNote, project, pensionMonthlyAt, taxRateAt, homeEquityAt, scGl } from "../engine.js?v=8.39.3";
-import { mcHeadlineHTML, confFor } from "./mcTab.js?v=8.39.3";
+import { el, eur, fmtK } from "../util.js?v=8.40";
+import { scenarioIssues } from "../checks.js?v=8.40";
+import { state } from "../state.js?v=8.40";
+import { getScenarioName } from "../inputs.js?v=8.40";
+import { vsPlanFor } from "./planLine.js?v=8.40";
+import { portReturnAt, yearOneBudget, yearOnePermBudget, partnerContributionNote, project, pensionMonthlyAt, taxRateAt, homeEquityAt, scGl } from "../engine.js?v=8.40";
+import { mcHeadlineHTML, confFor } from "./mcTab.js?v=8.40";
 
 // ── MILESTONE RENDER ───────────────────────────────────────────────────────
 const SC_COLORS=["s1","s2","s3","s4","s5"];
@@ -25,7 +25,9 @@ export function computeCardMetrics(sc, gl, proj) {
   if (depletionYear === null && proj.finalNetWorth <= 0) depletionYear = proj.years[proj.years.length - 1];
   // coast number, from the retirement-basis FIRE target
   let growthFactor = 1;
-  for (let i = 0; i < nAccum; i++) growthFactor *= (1 + portReturnAt(gl, gl.currentAge + i, sc.retAge));
+  // v8.40: the first year only has the part after today left (gl.yearElapsed), as in project()
+  const w0 = 1 - Math.min(0.999, Math.max(0, Math.min(1, gl.yearElapsed || 0)));
+  for (let i = 0; i < nAccum; i++) growthFactor *= Math.pow(1 + portReturnAt(gl, gl.currentAge + i, sc.retAge), i === 0 ? w0 : 1);
   const coastNow = growthFactor > 0 ? proj.fireTarget / growthFactor : proj.fireTarget;
   const coasting = ((gl.invested || 0) + gl.cash) >= coastNow;
   // vs plan: when did the plan curve expect you to be where you actually are today?

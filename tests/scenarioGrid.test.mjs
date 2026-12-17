@@ -5,7 +5,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { project, homeEquityAt } from '../js/engine.js';
 import { computeCardMetrics, scenarioGridResults } from '../js/ui/cards.js';
-import { state } from '../js/state.js';
+import { state } from './appState.mjs';
 import { fmtK, stepClamp } from '../js/util.js';
 import { baseGl, baseSc, goldenCases } from './golden-cases.mjs';
 

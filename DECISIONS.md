@@ -5,6 +5,23 @@ for each and what was rejected. The formulas themselves live in README.md; past 
 in AUDIT.md. When a decision here changes, add a new entry rather than rewriting the
 old one, so the history stays readable. No personal figures here (CLAUDE.md rule 7).
 
+## 2026-12-17 · v8.40 Results from today; Guyton-Klinger guardrail
+
+- **Owner:** results must start from today, not from 1 January (AUDIT 2026-12-17 F1).
+  The first year is the part still ahead: `gl.yearElapsed` from the IBKR date, or today.
+  *Rejected:* move the plan year to next January late in the year (ages jump at a date);
+  keep 1 January and say so (a year too early on every age by December).
+- **Owner:** in a bad market, cut spending when this year's need ÷ pot is 20% above the
+  first retirement year's, never in the last 15 years (Guyton-Klinger capital
+  preservation, AUDIT F2). Cut = 10% of the flexible budget (`guardCut`), no raise in good
+  years. *Why:* it reacts to the real situation, and the owner cannot know a crash while
+  in it; "behind the plan" fired in about a third of retirement years because the plan's
+  path keeps growing. *Rejected:* the v8.38 behind-the-plan rule; cutting whenever
+  behind plan in the first 15 years only; no guardrail (every 90% age about a year later).
+- **Owner:** the tiles do not show how often spending is cut.
+- **Owner declined (for now):** clearer "runs out of money" wording for the risk row
+  (F3), smoothing the 90% age against seed noise (F4), removing the dormant % mode code.
+
 ## 2026-12-03 · v8.39.2 vs Plan in years only; ENGINE.md
 
 - **Owner:** the lead or lag against the plan is shown in years (to a tenth), not in €;
@@ -67,12 +84,12 @@ old one, so the history stays readable. No personal figures here (CLAUDE.md rule
   bad case, the total missing over the plan averaged over the worst 1 history in 10,
   also in years of budget.
 - **Removed:** survival rate and years on budget (path-years read about twice as safe as
-  the share of histories that fall short, AUDIT 2026-12-03 R1), lifetime coverage, when
+  the share of histories that fall short; that 2026-12-03 review was never filed in AUDIT.md), lifetime coverage, when
   short you fund, worst year, end values, ≥2× / ≤½, the How sure section and the
   histogram (closes #24).
 - *Rejected:* worst year only (ignores how many years); a plain average over all
   histories as the only figure (a 10% chance of a ruinous gap looks like a certain small one).
-- *Not changed yet (asked, no answer):* the % mode FIRE number (AUDIT 2026-12-03 F1).
+- *Not changed yet (asked, no answer):* the % mode FIRE number (moot since v8.38: % mode is dormant; see AUDIT 2026-12-17 D1).
 
 ## 2026-11-26 · v8.34 Tile rows line up across scenarios
 
