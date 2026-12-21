@@ -555,3 +555,67 @@ ran on a scratch copy of `js/`.
 | T1 | **Fixed** | `tests/appState.mjs` imports `state` with the app's `?v=`; `stopAge.test.mjs` checks it is the same instance. |
 | D1 | **Fixed** | DECISIONS.md no longer cites the unfiled review. |
 | D2 | **Fixed** | README.md, ARCHITECTURE.md, every skill, the golden test header and the `yearOneBudget` comment updated; ENGINE.md section 11 cleared. |
+
+---
+
+## 2026-12-21 audit (v8.40, commit 4ef70ee): financial logic, code and tests
+
+**Scope:** both engines, `js/ui/cards.js`, `explanation.js`, `charts.js`, `table.js`,
+`versions.js`, `js/sync.js`, `yearEnd.js`, `planVsActual.js`, `ibkr.js`, `inputs.js`, and
+the test suite (431 tests, all passing).
+
+**Configuration judged against:** made-up households only (age 38, €450k invested, with and
+without the partner, a child and a home). The owner's saved settings were **not** read, so
+the size of each effect on the real plan is unknown.
+
+**Method:** engine findings reproduced in Node with the app's own modules; display, version
+and sync findings (E1 to E3) reproduced in the real page in Chromium, with a fake sync
+backend. Items marked *(code)* were only read. Nothing is fixed yet.
+
+### Findings
+
+| # | Finding | Direction | Measured |
+|---|---|---|---|
+| E1 | **Sync can overwrite newer data.** (a) `syncTimer` is never reset to null after a save, so after the first edit `syncPoll()` returns early until the page is reloaded. (b) If the first pull fails, the next edit pushes without ever comparing. `syncSave` upserts without checking the row's `ts`. | data loss | Both reproduced: a newer value from another device was replaced by the stale tab's |
+| E2 | **The Explanation tab reads the shortened first year as a full year** (regression of v8.40). `nowMo`, income and savings are row 0 ÷ 12, but row 0 now covers only the rest of the year. | wrong display | Import of 10 December: "€238/mo your household spends now" instead of €3,944, and a retirement budget "1596%" of it instead of 97% |
+| E3 | **Versions saved while the 90% age is being computed store the average-markets age** (since v8.38). `applyYearEnd()` and `restoreVersion()` save right after `recalc()`, so always; a manual save does if it is quick. | false change | Year-end close stored 54/55, then the panel showed "54 → 57" with "No changes" |
+| F1 | **With the partner, your cost falls when your portfolio falls.** Her share follows her income ÷ (hers + 4% of your portfolio + pension), so in a bad market she pays more, up to nearly all shared costs, loan and child included. The budget is then not the fixed real budget of I3. Listed in 2026-11 (ratify 3) without a size. | **optimistic** | Bad history: her share 49% → 93%, your cost €3,670 → €1,679/mo. Holding her share at the plan's path moves the 90% age **+1 year in two households, +2 in a third**; at the same age the bad case is 2.4 to 3.2 times larger |
+| F2 | **The guardrail fires on planned cost steps, not only on bad markets.** Need ÷ pot is compared with the first retirement year, so when she stops working before her pension the rate jumps on plan. | hidden cut of living standard | At exactly average returns it cuts ages 61 to 66. In Monte Carlo 63 to 71% of the partner households' cut years are years in which the average plan trips it (11% alone). Short rate barely moves (under 1 point) |
+| F3 | **A purchase whose year has passed without being confirmed becomes free.** The cash is charged only when `yr === propBuyYear`; later the home, the rent saved and the equity count without it. When all five scenarios buy, the "Did you buy?" prompt never appears (`propOn` needs one without). | **optimistic** | €84k never charged; average-markets age 53 → 51 |
+| F4 | **The year-end close misses amounts.** `TODAY_MONEY` lacks `healthAfterStop` and `childBenefit`; planned gross pay is not raised; planned rents rise only when rent today does. The closed year's pension rights disappear unless a new statement is typed (accrual starts at `baseYear`). | both ways | Health and child benefit unchanged after a close. Rights for one year at €80k gross: −€57/mo net |
+| F5 | **"Withdraws x% in year 1" is wrong when the stop is this year**: a part-year withdrawal ÷ the full portfolio (`with90`, same in Explanation). | optimistic | 3.53% shows as 0.21% in mid-December |
+| F6 | **DCF number against the projection**, all small except (b): (a) the DCF prices `lifeExp − age` years, the projection spends one more; (b) alone, a pension above living costs is not set against child or loan costs (the partner branch does it right); (c) the German yearly fund tax is not priced; (d) stopping today discounts at today's allocation, not the retirement one. Stop ages also need the projection to last, so (a), (c), (d) cannot make one too early. | (a)(c)(d) low, (b) high | (a) 1.0%; (b) up to 40 to 46% too high, only with a pension above your living costs; (c) about 1%; (d) €878k against €1,069k |
+| F7 | **"NW at stop incl. home" counts the whole home as yours** even when she pays part of the purchase (`homeEquityAt` ignores `propHerShare`). Shown for context, no verdict uses it. | optimistic | Her share 40%: 100% of €240k equity counted |
+| T1 | **"vs Plan" compares the portfolio of the import date with the plan of today.** | pessimistic | Import 60 days old: 0.16 year behind when exactly on plan; 90 days: 0.25 |
+| T2 | **IBKR import.** A file that is not a statement sets the portfolio to €0 without a warning. The cost basis ignores currency and reads "1,500" as 1. | gain fraction wrong | USD holding at 1.17: 22% instead of 33%. Whether real statements print separators in this section was not verified |
+| T3 | **An import during the year replaces the 1 January closing row** (`snapshotFromImport`, one row per year). | history wrong | Close 2026 at 500k, import in September 2027: the 2027 row becomes 570k |
+| T4 | **The coast marker in Explanation still grows a full first year**; the card uses the part left (v8.40). | optimistic | 404k against 430k |
+| T5 | *(code)* The cash-flow chart leaves out ownership charges and the German fund tax; the CSV also leaves out loan, rent saved, purchase and her contribution, so neither adds up. | display | n/a |
+
+### Tests
+
+| # | Gap |
+|---|---|
+| V1 | **Half of the safety net guards code the app cannot reach.** 64 of the 128 golden households, and the "budget at the FIRE number", "one budget" and "stop age is monotone" properties, run only the dormant % mode. Run by hand in fixed mode, monotonicity holds for all 64 households. |
+| V2 | **`sync.js` and `explanation.js` have no behaviour test**, only text matches on the source. E1 and E2 are there. |
+| V3 | `yearElapsed` (v8.40) is tested in the engine only, not in its consumers: E2, F5 and T4 all come from that. |
+| V4 | Eight deliberate bugs were injected: six were caught, two were not (first-year weight in the coast number; pension above cost in `selfFundedCost`). |
+| V5 | CI runs on `main` and pull requests only, so work merged straight to `main` is tested after it is pushed. |
+
+### Checked and fine
+
+- All 431 tests and the syntax check pass; the documented self-check figures still match.
+- Portfolio, cash and partner ledgers balance; tax is paid on every sale.
+- Monte Carlo with average returns equals the projection.
+- German and French 2026 tax brackets and contribution limits match what the reviewer knows of them; not checked online.
+
+### Decisions for the owner
+
+1. **F1:** keep her share moving with your portfolio (it assumes she steps in, in a crash); or hold it at the plan's share (ages 1 to 2 years later, a truly fixed budget); or keep it and show the difference.
+2. **F2:** compare with the plan's own rate adjusted for planned cost changes (cuts then follow markets, but become more frequent: 18% → 23 to 30% of retirement years in the partner households); or leave it.
+3. **F7:** count only your part of the home, or keep the household figure and label it.
+
+### Suggested fix order
+
+1. E1 (data loss). 2. E2. 3. E3, F3 and F4, before the 2026 year-end close.
+4. F1 and F2 after the decisions. 5. F5, F6b, T1 to T5, F7. 6. V1 to V3 alongside the fixes.
