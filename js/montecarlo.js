@@ -1,4 +1,4 @@
-import { project, rowCost } from "./engine.js?v=8.40";
+import { project, rowCost } from "./engine.js?v=8.41";
 
 // ── MONTE CARLO ENGINE ───────────────────────────────────────────────────────
 // Historical block-bootstrap simulation. Each simulated path is built by stitching

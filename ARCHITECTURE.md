@@ -35,7 +35,9 @@ js/
                         runConfidenceOrdered (v8.38) and posts each scenario's result.
   recalc.js             Orchestrator: inputs → engine → all renderers, then persistence.
   sync.js               localStorage persistence + Supabase cross-device sync
-                        (collectState/applyState, magic-link sign-in, polling).
+                        (collectState/applyState, magic-link sign-in, polling). One
+                        syncRound() does every push and pull (v8.41).
+  syncDecision.js       Pure (v8.41): push, pull, ask or nothing, from three save times.
   taxTable.js           Country tax presets (one table, shared by inputs and countries).
   countries.js          Pure (v8.11): country notes, residence periods, rent moves.
   yearEnd.js            Pure (v8.15): year-end amounts to raise and the history row.

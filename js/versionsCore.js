@@ -3,7 +3,7 @@
 // results at that moment; the UI (js/ui/versions.js) stores them in the saved
 // row (payload.versions, additive) and renders the impact panel and the log.
 
-import { pathOf } from "./planVsActual.js?v=8.40";
+import { pathOf } from "./planVsActual.js?v=8.41";
 export const MAX_VERSIONS = 30;
 
 // The state a version keeps: everything the payload has except the versions
@@ -18,7 +18,11 @@ export function snapshotOf(payload) {
 // stops/projs/scenarios as recalc() has them; names from the grid.
 // savedAt (v8.20): when given, each line also keeps the frozen net-worth path.
 export function resultsOf(scenarios, projs, stops, names, savedAt) {
-  return scenarios.map((sc, i) => ({
+  return scenarios.map((sc, i) => stops && stops[i] && stops[i].confPending ? {
+    // the 90% stop age is still being worked out: its results are unknown, never the
+    // average-markets ones (audit 2026-12-21 E3); the panel fills them in on arrival
+    name: names[i] || String.fromCharCode(65 + i), pending: true, age: null, fire: 0, nwEnd: 0,
+  } : ({
     name: names[i] || String.fromCharCode(65 + i),
     age: stops && stops[i] && stops[i].found && !stops[i].missing ? sc.retAge : null,
     fire: Math.round(projs[i].fireTarget || 0),
@@ -26,6 +30,8 @@ export function resultsOf(scenarios, projs, stops, names, savedAt) {
     ...(savedAt != null ? { path: pathOf(projs[i], savedAt) } : {}),
   }));
 }
+
+export const hasPending = results => (results || []).some(r => r && r.pending);
 
 // Field-level differences between two snapshots: [{id, from, to}] (strings).
 export function diffFields(a, b) {
@@ -47,7 +53,7 @@ export function changeCount(a, b) { return diffFields(a, b).length + diffLists(a
 export function impactLines(prev, cur) {
   if (!Array.isArray(prev) || !Array.isArray(cur)) return [];
   return cur.map((c, i) => {
-    const p = prev[i]; if (!p) return null;
+    const p = prev[i]; if (!p || p.pending || c.pending) return null;
     const bits = [];
     if (p.age !== c.age) bits.push('stop ' + (p.age ?? '—') + ' → ' + (c.age ?? '—'));
     if (p.fire > 0 && Math.abs(c.fire / p.fire - 1) > 0.005) bits.push('FIRE ' + k(p.fire) + ' → ' + k(c.fire));
@@ -62,7 +68,8 @@ export const fmtFire = v => (v > 0 ? k(v) : '—');
 // by more than 0.5% since the saved version ('up' = a bigger target).
 export function impactRows(prev, cur) {
   return (Array.isArray(cur) ? cur : []).map((c, i) => {
-    const p = (Array.isArray(prev) && prev[i]) || c;
+    if (c.pending) return { name: c.name, pending: true, ageFrom: null, ageTo: null, ageChanged: false, fire: '…', trend: null };
+    const q = Array.isArray(prev) && prev[i], p = q && !q.pending ? q : c;
     const moved = p.fire > 0 && c.fire > 0 && Math.abs(c.fire / p.fire - 1) > 0.005;
     return { name: c.name, ageFrom: p.age ?? null, ageTo: c.age ?? null, ageChanged: (p.age ?? null) !== (c.age ?? null),
              fire: fmtFire(c.fire), trend: moved ? (c.fire > p.fire ? 'up' : 'down') : null };
@@ -75,7 +82,7 @@ export function addVersion(list, v) {
 }
 
 // ── "Did this happen?" (dated plans that have arrived) ──────────────────────
-// data: { year, rentMoves, residence, propBuyYear, propOn, childBirthYear, childOn,
+// data: { year, rentMoves, residence, propBuyYear, propPaidYear, propOn, childBirthYear, childOn,
 //         payChanges, baseIncome }. Returns [{ key, text, kind, index }].
 export function duePrompts(d) {
   const out = [], y = d.year;
@@ -83,7 +90,8 @@ export function duePrompts(d) {
     out.push({ key: 'rent:' + i, kind: 'rent', index: i, text: 'Did you move? New rent €' + m.rent + ' from ' + m.from + '.' }); });
   (d.residence || []).forEach((p, i) => { if (p.from != null && p.from <= y)
     out.push({ key: 'res:' + i, kind: 'residence', index: i, text: 'Did you move to ' + p.country + ' (planned for ' + p.from + ')?' }); });
-  if (d.propOn && d.propBuyYear <= y) out.push({ key: 'buy', kind: 'buy', text: 'Did you buy your home (planned for ' + d.propBuyYear + ')?' });
+  if (d.propOn && d.propBuyYear <= y) out.push({ key: 'buy', kind: 'buy', text: 'Did you buy your home (planned for ' + d.propBuyYear + ')?'
+    + (d.propPaidYear > d.propBuyYear ? ' Until you answer, the plan pays for it in ' + d.propPaidYear + '.' : '') });
   if (d.childOn && d.childBirthYear <= y) out.push({ key: 'child', kind: 'child', text: 'Was your child born (planned for ' + d.childBirthYear + ')?' });
   // v8.27: a change typed gross only asks about its gross pay
   (d.payChanges || []).forEach((c, i) => { if (c.to == null && c.from <= y && (c.on || []).length && (c.amt != null ? c.amt !== d.baseIncome : c.gross != null))

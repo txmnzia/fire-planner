@@ -36,3 +36,34 @@ test('v8.26: planned pay changes are in today’s money and raised by default; e
     [['pc:0', 'Planned pay (Abroad)', 4000, 4080, true], ['pc:3', 'Planned pay from 2027', 2500, 2550, true]]);
   assert.deepEqual(yearEndChanges({}, 2026, 0.02), []);   // old callers unchanged
 });
+
+test('audit 2026-12-21 F4: health, child benefit, planned gross and planned rents are raised too (hand-computed, 2%)', () => {
+  const f = { healthAfterStop: '400', childBenefit: '250' };
+  const pays = [{ name: 'Abroad', from: 2028, to: null, amt: null, gross: 60000 }, { from: 2025, to: 2026, amt: null, gross: 50000 }];
+  const rents = [{ from: 2029, rent: 1500 }, { from: 2030, rent: null }];
+  assert.deepEqual(yearEndChanges(f, 2026, 0.02, [], false, pays, rents).map(c => [c.id, c.from, c.to, c.checked]),
+    [['childBenefit', 250, 255, true], ['healthAfterStop', 400, 408, true], ['pg:0', 60000, 61200, true], ['rm:0', 1500, 1530, true]]);
+});
+
+test('audit 2026-12-21 F4: the closed year\'s pension rights move onto the pension typed (hand-computed)', () => {
+  const acc = f => yearEndChanges(f, 2026, 0.02, []).filter(c => c.id.startsWith('acc:')).map(c => [c.id, c.add, c.checked]);
+  // Germany, 60,000 gross: 60,000 / 51,944 × 42.52 = 49.11 €/month, in 2027 money × 1.02 = 50.1
+  assert.deepEqual(acc({ grossNow: '60000', retCountry: 'DE' }), [['acc:pensionAmt', 50, true]]);
+  // France: 76.32 × 1.02 = 77.8, on the French pension
+  assert.deepEqual(acc({ grossNow: '60000', retCountry: 'FR' }), [['acc:pension2Amt', 78, true]]);
+  assert.deepEqual(acc({ grossNow: '', retCountry: 'DE' }), []);          // no gross typed: the plan counts no rights
+  assert.deepEqual(acc({ grossNow: '60000', retCountry: 'ES' }), []);     // no rule for that country
+});
+
+test('audit 2026-12-21 F4: closing a year leaves the pension the plan counts unchanged', async () => {
+  const { accruedPensions } = await import('../js/engine.js');
+  // age 40, stop at 50, €700 typed, 60,000 gross in Germany, 2%
+  const base = { grossNow: 60000, inflation: 0.02, residence: [{ from: null, country: 'DE' }] }, sc = { retAge: 50, income: 3000, payChanges: [] };
+  const at = (g, typed) => typed + accruedPensions(g, sc).deGross;
+  const before = at({ ...base, baseYear: 2026, currentAge: 40 }, 700) * 1.02;         // in 2027 money
+  const ch = yearEndChanges({ pensionAmt: '700', grossNow: '60000', retCountry: 'DE' }, 2026, 0.02, []);
+  const typed = ch.find(c => c.id === 'pensionAmt').to + ch.find(c => c.id === 'acc:pensionAmt').add;   // 714 + 50
+  assert.equal(typed, 764);
+  const after = at({ ...base, grossNow: 61200, baseYear: 2027, currentAge: 41 }, typed);
+  assert.ok(Math.abs(after - before) < 2, before + ' ' + after);   // before the fix: 50 lower
+});

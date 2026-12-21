@@ -1,12 +1,12 @@
-import { activePlan } from "./planLine.js?v=8.40";
-import { el, numVal } from "../util.js?v=8.40";
-import { state, features } from "../state.js?v=8.40";
-import { getScenarioName } from "../inputs.js?v=8.40";
-import { recalc } from "../recalc.js?v=8.40";
-import { FIRE_LINE, buildChart, buildFlowChart, resizeResultsCharts } from "./charts.js?v=8.40";
-import { renderTable } from "./table.js?v=8.40";
-import { renderSummaryTiles } from "./cards.js?v=8.40";
-import { mcBandsFor } from "./mcTab.js?v=8.40";
+import { activePlan } from "./planLine.js?v=8.41";
+import { el, numVal } from "../util.js?v=8.41";
+import { state, features } from "../state.js?v=8.41";
+import { getScenarioName } from "../inputs.js?v=8.41";
+import { recalc } from "../recalc.js?v=8.41";
+import { FIRE_LINE, buildChart, buildFlowChart, resizeResultsCharts } from "./charts.js?v=8.41";
+import { renderTable } from "./table.js?v=8.41";
+import { renderSummaryTiles } from "./cards.js?v=8.41";
+import { mcBandsFor } from "./mcTab.js?v=8.41";
 
 // ── TAB SWITCHING ──────────────────────────────────────────────────────────
 export function switchTab(name) {

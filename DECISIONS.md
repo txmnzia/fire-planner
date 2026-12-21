@@ -5,6 +5,20 @@ for each and what was rejected. The formulas themselves live in README.md; past 
 in AUDIT.md. When a decision here changes, add a new entry rather than rewriting the
 old one, so the history stays readable. No personal figures here (CLAUDE.md rule 7).
 
+## 2026-12-21 · v8.41 Plain bugs of the 2026-12-21 audit
+
+- **Owner:** fix only the plain bugs (AUDIT 2026-12-21 E1 to E3, F3, F4, T4). Her share in
+  a crash (F1), the guardrail (F2) and the home at stop (F7) stay open; F5, F6, T1 to T3
+  and T5 are not fixed.
+- **Two devices changed since the last sync: ask which version to keep.** *Why:* the later
+  save used to win, and that is how newer data was lost. *Rejected:* merging both (no way to
+  tell a deliberate change from a stale value in the lists); later save wins.
+- **An unconfirmed purchase whose year has passed is paid in the current plan year** until
+  the question is answered. *Why:* cautious, and the question is on screen. *Rejected:*
+  leaving the scenario without the home (it would hide the plan).
+- **The closed year's pension rights are ticked by default** in the year-end close, because
+  the plan counted them all year on top of the statement.
+
 ## 2026-12-17 · v8.40 Results from today; Guyton-Klinger guardrail
 
 - **Owner:** results must start from today, not from 1 January (AUDIT 2026-12-17 F1).

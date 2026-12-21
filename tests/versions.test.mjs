@@ -79,3 +79,24 @@ test('v8.18.5: impact rows are light: stop age before → after, FIRE as €1.41
   const ui = readFileSync(new URL('../js/ui/versions.js', import.meta.url), 'utf8');
   assert.ok(!/at end/.test(ui) && !/fields.slice(0, 12)/.test(ui), 'no "at end" value, no field-by-field list in the panel');
 });
+
+test('audit 2026-12-21 E3: while the 90% age is being worked out, no result is stored and no change is shown', async () => {
+  const { hasPending, impactRows } = await import('../js/versionsCore.js');
+  const sc = [{ retAge: 54 }], pr = [{ fireTarget: 900000, finalNetWorth: 1e6, values: [1, 2], years: [2026, 2027] }];
+  const wait = resultsOf(sc, pr, [{ found: true, confPending: true }], ['A'], 1);
+  assert.deepEqual(wait, [{ name: 'A', pending: true, age: null, fire: 0, nwEnd: 0 }]);   // no 54, no path
+  const done = resultsOf([{ retAge: 57 }], pr, [{ found: true }], ['A']);
+  assert.equal(hasPending(wait), true); assert.equal(hasPending(done), false);
+  assert.deepEqual(impactLines(wait, done), []); assert.deepEqual(impactLines(done, wait), []);
+  assert.equal(impactRows(wait, done)[0].ageChanged, false);
+  assert.equal(impactRows(wait, done)[0].ageTo, 57);
+  assert.equal(impactRows(done, wait)[0].pending, true);
+});
+
+test('audit 2026-12-21 F3: an unconfirmed purchase whose year has passed says when the plan pays', () => {
+  const p = duePrompts({ year: 2027, propOn: true, propBuyYear: 2026, propPaidYear: 2027 });
+  assert.equal(p[0].text, 'Did you buy your home (planned for 2026)? Until you answer, the plan pays for it in 2027.');
+  assert.equal(duePrompts({ year: 2027, propOn: true, propBuyYear: 2027, propPaidYear: 2027 })[0].text, 'Did you buy your home (planned for 2027)?');
+  const ui = readFileSync(new URL('../js/ui/versions.js', import.meta.url), 'utf8');
+  assert.match(ui, /propOn: gl\.propPrice > 0 && !gl\.homeOwned && \[1, 2, 3, 4, 5\]\.some\(s => features\[s\]\.prop\),/);   // also when all five buy
+});

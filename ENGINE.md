@@ -152,6 +152,8 @@ phase = yr < retYear ? 'acc' : 'ret'
   partner's `scaleTp`) × w. Accrued pension rights are not scaled. The Vorabpauschale
   base uses the 1 January value `P / (1+r)^(1−w)`. Absent `yearElapsed` = 1 January, so
   every fixture keeps full years. Output: `proj.yearElapsed`.
+  Row 0 is therefore a part year: a display that needs a month or a full year of it uses
+  `fullFirstRow(sc, gl, proj)` (v8.41), never `rows[0] / 12`.
 - Return of the year: `r = sf·stockRet + (1−sf)·bondRet`, with the stock share `sf`
   gliding linearly from `stockAlloc` today to `1 − bondAllocRet` at `sc.retAge`, flat
   after (`portReturnAt`; inline copy in the loop). With `opts.returnSeq[t]` non-null:
@@ -251,7 +253,7 @@ Notes:
 | Her income | `partnerIncomeAt(yr, gl, 0, sc)` | her age = yours + `partnerAgeOff`; salary `partnerInc × 12 × infl` while her age < `partnerRetAge` (birth year with child: leave months at `partnerLeaveIncome`); pension `partnerPension × 12 × infl` from `partnerPensionAge`; no savings, no draw |
 | Child | `childCostAt(gl, yr)` | child age in `[0, childCostUntilAge)`: `max(0, childCostYearly − benefit × 12) × infl` |
 | Child benefit | `childBenefitAt` | typed `childBenefit`, else `CHILD_BENEFIT[country that year]` (DE 259, FR 0), while child age < min(`childCostUntilAge`, 25) |
-| Purchase | `purchaseCostFor(gl, sc)` | in `propBuyYear`: `priceAtBuy × (down + txCost)`, × `(1 − propHerShare)` with partner; 0 if `homeOwned` |
+| Purchase | `purchaseCostFor(gl, sc)` | in `propBuyYear` (`getGlobals` moves a past, unconfirmed year to `baseYear`: `buyYearFor`, v8.41): `priceAtBuy × (down + txCost)`, × `(1 − propHerShare)` with partner; 0 if `homeOwned` |
 | Price | `priceAtBuy(gl)` | `propPrice × infl(propBuyYear − baseYear)`; the price paid if `homeOwned` |
 | Mortgage | `mortgageSchedule`, `mortgagePaymentAt` | loan `priceAtBuy × (1 − down)`; monthly annuity at `propMortgageRate`; after `propFixedYears`, re-amortised on the balance left at `propRateAfter` to the same end date; payment flat nominal for `yr ∈ [buyYear, buyYear + term)`; full loan, the payment is a shared cost with partner |
 | Ownership | `ownershipAnnual` | `propCharges × 12 × infl` from `propBuyYear`, forever (shared with partner) |
@@ -550,6 +552,8 @@ for f in js/*.js js/ui/*.js; do node --check "$f"; done
 | `golden.test.mjs` + `golden-cases.mjs` + `fixtures/v8-golden.json` | 128 frozen projections (64 `swr`, 64 `fixed`; 96 classic + 32 production-shaped): `values`, `finalNetWorth`, `fireTarget`, `fireTargetAdj`, `infeasibleYear`, `retYear`; purity and determinism of `project()`. Regenerate only with `node tests/tools/gen-golden.mjs` in a commit that deliberately changes a calculation, and explain the difference |
 | `consistency.test.mjs` | ledgers (portfolio, cash, visible, partner), tax on sales before the stop, one budget (`yearOneBudget` = first row at the target), verdicts agree, earliest stop age funded and the year before not, monotonicity, MC with deterministic returns = projection, frozen plan gap 0 |
 | `engine.test.mjs` | annuity, mortgage, glide path, budgets, two-person share math, `row.shortfall` in both modes |
+| `explanation.test.mjs` | v8.41 the Explanation tab rendered under Node: monthly figures in December (`fullFirstRow`) |
+| `syncDecision.test.mjs` | v8.41 push, pull, ask or nothing |
 | `yearElapsed.test.mjs` | v8.40 first-year weight by hand, never more than the 1 January plan, `yearElapsed` 0 = old results, calendar-aligned plan path |
 | `fixedTax.test.mjs` | `taxMultAfter` by hand, year-by-year DCF = closed form with flat tax, rising tax never lowers the target, funded ⇒ money lasts |
 | `montecarlo.test.mjs` | PRNG, geo mean, percentiles, recentering, determinism, band order, `mcRiskStats` by hand, later stop never raises `badCase`, order independence, v8.36 start at the stop, `riskLevel`, Guyton-Klinger guardrail by hand (cut, last 15 years), `mcFindStopAge` |

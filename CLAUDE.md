@@ -26,7 +26,7 @@ There is no package.json, no npm install, no build step. Do not introduce one.
 | `js/inputs.js` | Reads the form → plain `gl` (globals) / `sc` (scenario) objects. Country tax table. |
 | `js/state.js` | Shared mutable state object + per-scenario feature toggles. |
 | `js/recalc.js` | Orchestrator: inputs → engine → every renderer → persistence. |
-| `js/sync.js` | localStorage persistence + cross-device sync via Supabase (magic-link sign-in, last-write-wins on `ts`). `SYNC_FIELDS` lives here. |
+| `js/sync.js` | localStorage persistence + cross-device sync via Supabase (magic-link sign-in, compares before every push and asks when two devices changed, `js/syncDecision.js`). `SYNC_FIELDS` lives here. |
 | `js/db.js` | Supabase client for the shared `txmnzia-dbs` project, schema `fire_planner`. Loaded from a CDN, fails soft to local-only. |
 | `supabase/migrations/` | SQL for the `fire_planner` schema (run by hand in the Supabase SQL editor). |
 | `js/main.js` | Entry point; binds every inline-handler function onto `window`. |

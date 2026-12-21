@@ -42,7 +42,7 @@ every recalc() (any input edit) ends with scheduleSave():
   localTs = Date.now(); write localStorage immediately
   signed in? debounce 2.5 s → syncSave() (upsert the fire_planner.state row)
 
-every 15 s while tab visible: syncPoll() — pull remote if strictly newer
+every 15 s while tab visible: syncPoll() → syncRound(): pull, retry a failed push, or ask
 ```
 
 **Why `loadState()` must be the first line of the DOMContentLoaded handler**
@@ -91,12 +91,21 @@ Rules:
 
 ## Conflicts, loops, and mid-edit clobbering
 
-The conflict model is last-write-wins on a millisecond timestamp; there is no
-merging. The moving parts, all in `js/sync.js`:
+Since v8.41 (audit 2026-12-21 E1) every push and pull goes through `syncRound()`: it reads
+the account's copy, `syncDecision(localTs, baseTs, remoteTs)` (`js/syncDecision.js`, pure)
+says push, pull, ask or nothing, and rounds run one after the other. When both sides
+changed since the last sync the user chooses; there is no merging. Never add a second
+`upsert`. The moving parts, all in `js/sync.js`:
+
+- `baseTs` (localStorage `fire_synced_ts`): the ts of the account's copy this device last
+  pulled or pushed; null = saved before v8.41, then the newer copy wins once.
+- `triedTs`: the last push sent, so a push whose answer got lost is not taken for
+  another device.
 
 - `localTs` — the ts of the state this tab last wrote or applied. Set by
   `scheduleSave()` (on edit) and by `applyState()` (from `data.ts` on load).
-- `syncPoll()` applies a remote payload **only if `(data.ts||0) > localTs`**.
+- `syncTimer` must be null when no save is pending: `syncSave()` clears it. Left set, polling
+  stops until a reload (E1).
 - `isSyncLoad` — true only during the `recalc()` inside `applyState()`, making
   `scheduleSave()` a no-op. Without it every load would immediately re-save
   (and re-stamp `ts`), turning polling into an infinite save/load loop.
@@ -130,8 +139,8 @@ pasted token. Since 2026-10 sync runs on Supabase instead and needs no token:
   migration in `supabase/migrations/0001_fire_planner.sql`. `data` is exactly
   the `collectState()` payload; `ts` duplicates `data.ts` so conflicts compare
   without parsing.
-- `syncLoad()` = last-write-wins on `ts`: pull when the row is strictly newer
-  than `localTs`, push when this device is newer or the account has no row yet.
+- `syncLoad()` = the first `syncRound()`: pull when only the account changed, push when only
+  this device did or the account has no row yet, ask when both did.
   That is how a device's first sign-in uploads its existing local state, and why
   sign-in order across devices doesn't matter. Two v7.2 guards, both needed
   since there is no baked default state: a device with `localTs` 0 (never

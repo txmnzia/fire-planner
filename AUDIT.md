@@ -570,7 +570,7 @@ the size of each effect on the real plan is unknown.
 
 **Method:** engine findings reproduced in Node with the app's own modules; display, version
 and sync findings (E1 to E3) reproduced in the real page in Chromium, with a fake sync
-backend. Items marked *(code)* were only read. Nothing is fixed yet.
+backend. Items marked *(code)* were only read. What is fixed since: see Resolution below.
 
 ### Findings
 
@@ -619,3 +619,18 @@ backend. Items marked *(code)* were only read. Nothing is fixed yet.
 
 1. E1 (data loss). 2. E2. 3. E3, F3 and F4, before the 2026 year-end close.
 4. F1 and F2 after the decisions. 5. F5, F6b, T1 to T5, F7. 6. V1 to V3 alongside the fixes.
+
+### Resolution (v8.41, 2026-12-21)
+
+| # | Status |
+|---|---|
+| E1 | **Fixed.** `syncRound()` is the only place that pushes or pulls; it compares with the last copy this device synced (`js/syncDecision.js`) and asks when both sides changed. The save timer is cleared, polling starts even after a failed first pull, and a failed save is retried. Checked in Chromium with a fake backend, not against the real one |
+| E2 | **Fixed.** `fullFirstRow`; also the loan payment and the first-year draw on that tab |
+| E3 | **Fixed.** Results are pending until the 90% ages arrive, then filled in. Versions saved by v8.38 to v8.40 keep what they stored |
+| F3 | **Fixed.** `buyYearFor`; the question also shows when all five scenarios buy |
+| F4 | **Fixed.** Health, child benefit, planned gross pay, planned rents, the closed year's pension rights |
+| F5 | Fixed on the Explanation tab only; the Results tile (`with90`) is **open** |
+| T4 | **Fixed** with E2 |
+| F1, F2, F7 | **Open**, waiting for the owner's decision |
+| F6, T1, T2, T3, T5 | **Open** |
+| V2, V3 | Partly: `explanation.test.mjs`, `syncDecision.test.mjs`. V1, V4, V5 **open** |

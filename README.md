@@ -769,7 +769,8 @@ When you toggle **"With Property"** for a scenario, three cash flows are modeled
 
 ### 1. One-Time Purchase Cost
 
-In `propBuyYear`:
+In `propBuyYear`, or this plan year if that year has passed and you have not confirmed the
+purchase (`buyYearFor`, v8.41: before, the cash was then never charged):
 ```
 PurchaseCost = propPrice × (propDownPct + propTxCostPct)
 ```
@@ -1032,7 +1033,13 @@ one back as a new version (today's settings are kept first), so a restore can be
 
 Versions live in the saved row (`versions`, last 30, additive): a copy of the settings
 (`snapshotOf`: no position list) and the five scenarios' results (`resultsOf`). Pure
-logic: `js/versionsCore.js`.
+logic: `js/versionsCore.js`. While the 90% stop ages are still being worked out, results
+are stored as pending and filled in when they arrive (v8.41); if you change a setting in
+those few seconds, that version keeps no results and cannot be the plan.
+
+**Two devices.** Each save first looks at the account's copy. If another device saved since
+this one last synced and you also changed something here, the app asks which version to
+keep (v8.41); otherwise the newer copy is loaded or sent without a question.
 
 **First run.** A payload saved before v8.14 (no `versions`) gets an automatic **Before
 Life update** version and a one-time review list (spending moved from the old model,
@@ -1040,7 +1047,8 @@ where you live, pensions per country, rent today, ownership charges); each item 
 Done, the list can be dismissed.
 
 **Did this happen?** When a dated plan's year arrives (a planned rent, a move abroad, a
-purchase or a birth that some scenarios include, a permanent pay change), the panel asks.
+purchase until you confirm it, a birth that some scenarios include, a permanent pay
+change), the panel asks. Until you answer about a purchase, the plan pays for it this year.
 Yes makes it a fact (rent today / country today replaced, later moves re-based; buying or
 the child switched on in every scenario; the new pay becomes your take-home). Not yet moves
 it to next year.
@@ -1052,9 +1060,11 @@ Once the calendar has passed the plan's "today" (`baseYear`), the panel offers *
 editable) is written as the net-worth history row for 1 January of the next year;
 (2) `baseYear` moves on a year, so ages move up; every amount typed in today's money that
 was **not refreshed during the closed year** is raised by inflation (a list with
-checkboxes; pay is unticked by default, a raise is typed instead; planned rents follow
-rent today; v8.26: planned pay changes are in today's money too and are ticked by
-default, except one that ended in the closed year or before); (3) overdue check-ins are listed; the result is saved as a version
+checkboxes; pay is unticked by default, a raise is typed instead; v8.26 and v8.41: planned
+pay changes, net or gross, and planned rents are in today's money too and are ticked by
+default, except a pay change that ended in the closed year or before). With your gross pay
+set, the pension rights of the closed year are added to the pension of the country you live
+in (v8.41; untick if your statement already counts that year); (3) overdue check-ins are listed; the result is saved as a version
 "Year-end {year}". Pure logic: `js/yearEnd.js`.
 
 ## The 5 Default Scenarios

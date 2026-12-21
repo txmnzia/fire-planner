@@ -72,7 +72,8 @@ test('a saved version freezes each scenario\'s path; a later assumption change d
 test('wiring: saved and synced; chart, legend and cards share one plan line', () => {
   assert.match(read('js/sync.js'), /planId: state\.planId/);
   assert.match(read('js/sync.js'), /state\.planId = typeof data\.planId === 'string'/);
-  assert.match(read('js/ui/versions.js'), /resultsOf\(state\.lastScenarios, state\.lastProjs, state\.lastStops, \[0, 1, 2, 3, 4\]\.map\(getScenarioName\), ts\)/);
+  assert.match(read('js/ui/versions.js'), /resultsOf\(state\.lastScenarios, state\.lastProjs, state\.lastStops, \[0, 1, 2, 3, 4\]\.map\(getScenarioName\), savedAt\)/);
+  assert.match(read('js/ui/versions.js'), /results: currentResults\(ts\)/);
   assert.match(read('js/ui/versions.js'), /planId: state\.planId \}/);
   assert.match(read('js/ui/versions.js'), /data-plan=/);
   assert.match(read('js/ui/cards.js'), /vsPlanFor\(/);
@@ -82,7 +83,7 @@ test('wiring: saved and synced; chart, legend and cards share one plan line', ()
 
 test('v8.20.1: with no frozen plan and nothing to save, one tap saves today as the plan', () => {
   const ui = read('js/ui/versions.js');
-  assert.match(ui, /else if \(!activePlan\(\)\) h \+= [^\n]*\n?[^\n]*data-save="1" data-note="Plan">Save as my plan/);
+  assert.match(ui, /else if \(!activePlan\(\) && !hasPending\(v\.results\)\) h \+= [^\n]*\n?[^\n]*data-save="1" data-note="Plan">Save as my plan/);
 });
 
 test('v8.39.2 vsFrozenPlan: yearsExact is the unrounded lead/lag (years, not €)', () => {

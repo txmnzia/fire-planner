@@ -1,9 +1,9 @@
-import { el, eur } from "../util.js?v=8.40";
-import { state } from "../state.js?v=8.40";
-import { getScenarioName } from "../inputs.js?v=8.40";
-import { portReturnAt, yearOneBudget, yearOnePermBudget, project, pensionMonthlyAt, pensionList, taxRateAt, scGl, rowCost, priceAtBuy } from "../engine.js?v=8.40";
-import { computeCardMetrics } from "./cards.js?v=8.40";
-import { FLOW_COLORS } from "./charts.js?v=8.40";
+import { el, eur } from "../util.js?v=8.41";
+import { state } from "../state.js?v=8.41";
+import { getScenarioName } from "../inputs.js?v=8.41";
+import { portReturnAt, yearOneBudget, yearOnePermBudget, project, pensionMonthlyAt, pensionList, taxRateAt, scGl, rowCost, priceAtBuy, fullFirstRow } from "../engine.js?v=8.41";
+import { computeCardMetrics } from "./cards.js?v=8.41";
+import { FLOW_COLORS } from "./charts.js?v=8.41";
 
 // ── EXPLANATION TAB ──────────────────────────────────────────────────────────
 // "Your plan, explained": turns the selected scenario's projection into a
@@ -91,7 +91,12 @@ export function renderExplanation(projs, gl, scenarios) {
   // full annual outgoings in year idx, from the engine's own row composition
   // (same shape as the engine's retirement `budget` and yearOneBudget)
   // (two-person model: net of the partner's contribution, i.e. YOUR cost)
-  const budAnn = idx => rowCost(rows[idx]);   // v8.24: one engine definition (rowCost)
+  // Yearly flows read as "per month" must cover a full year: the first row only holds
+  // the rest of this one (v8.40), so it is replaced by the same year in full
+  // (audit 2026-12-21 E2). Balances (vals) stay as projected.
+  const row0 = fullFirstRow(sc, gl, proj);
+  const flow = idx => (idx === 0 ? row0 : rows[idx]) || {};
+  const budAnn = idx => rowCost(flow(idx));   // v8.24: one engine definition (rowCost)
   const nwToday = (gl.invested || 0) + gl.cash;
   const nowMo = budAnn(0) / 12;          // what the household actually lives on today (€/mo)
   const gfr = proj.gainFracAtRet != null ? proj.gainFracAtRet : gl.gainFrac;
@@ -124,7 +129,9 @@ export function renderExplanation(projs, gl, scenarios) {
   // FIRE number by retirement, purely on market growth (no fixed "X years early"
   // rule — computed from this plan).
   if (!already) {
-    const growth = (fromAge, toAge) => { let g = 1; for (let a = fromAge; a < toAge; a++) g *= (1 + portReturnAt(gl, a, retAge)); return g; };
+    // the first year only grows for the part still ahead, as in the card's coast number
+    const w0 = 1 - Math.min(0.999, proj.yearElapsed || 0);
+    const growth = (fromAge, toAge) => { let g = 1; for (let a = fromAge; a < toAge; a++) g *= Math.pow(1 + portReturnAt(gl, a, retAge), a === currentAge ? w0 : 1); return g; };
     let coastIdx = null, coastIdxAdj = null;
     for (let k = 0; k <= retIdx; k++) { if ((vals[k] || 0) * growth(ageAt(k), retAge) >= proj.fireTarget) { coastIdx = k; break; } }
     if (swr && proj.fireTargetAdj < proj.fireTarget * 0.99)
@@ -158,7 +165,7 @@ export function renderExplanation(projs, gl, scenarios) {
     const iRet = Math.min(Math.max(0, retIdx), lastIdx);
     const dFire = proj.fireTarget - base.fireTarget, dNw = (vals[iRet] || 0) - (base.values[iRet] || 0);
     const upfront = Math.round(priceAtBuy(gl) * (gl.propDownPct + gl.propTxCostPct));
-    const mortMo = Math.round(((rows.find(r => r.mortgagePayment > 0) || {}).mortgagePayment || 0) / 12);
+    const mortMo = Math.round(((rows.map((_, k) => flow(k)).find(r => r.mortgagePayment > 0) || {}).mortgagePayment || 0) / 12);
     const rws = row("Upfront (deposit + fees)", eur(upfront) + ' <span class="tgt">' + (past ? "already paid" : gl.propBuyYear) + "</span>") +
       row("Mortgage", eur(mortMo) + '/mo <span class="tgt">for ' + gl.propMortgageTerm + "y</span>") +
       row("Rent you stop paying", "&minus;" + eur(gl.propRentSaved) + '/mo <span class="tgt">today\'s €</span>', "ok") +
@@ -168,7 +175,7 @@ export function renderExplanation(projs, gl, scenarios) {
       "The planner tracks only the <strong>cash flows</strong> — deposit &amp; fees up front, the mortgage, the rent you stop paying — not the home's resale value. So the net-worth line dips at purchase and the equity you build isn't shown.", "", rws);
     const pfIdx = pIdx + gl.propMortgageTerm;
     if (pfIdx > 0 && pfIdx <= lastIdx) {
-      const lastMort = Math.round(((rows[pfIdx - 1] || {}).mortgagePayment || 0) / 12);
+      const lastMort = Math.round((flow(pfIdx - 1).mortgagePayment || 0) / 12);
       if (lastMort > 0) addEv(pfIdx, "&#x1F511;", "Mortgage paid off", "The " + eur(lastMort) + "/mo payment ends — from here the home only saves you rent.", "ok");
     }
   }
@@ -297,7 +304,7 @@ export function renderExplanation(projs, gl, scenarios) {
       (e.rows ? '<div class="expl-rows">' + e.rows + "</div>" : "") + "</div></div>";
 
   function phaseCard(p, n) {
-    const rS = rows[p.s] || {};
+    const rS = flow(p.s);
     const nYears = p.e - p.s + 1;
     // a phase "ends" when the next begins; the terminal phase ends at life expectancy itself
     const endAge = p.e >= lastIdx ? ageAt(lastIdx) : ageAt(p.e) + 1;
@@ -466,7 +473,7 @@ export function renderExplanation(projs, gl, scenarios) {
     "<p>That's all a <strong>safe withdrawal rate</strong> is: the exchange rate between a pot and a monthly income. The famous 4% comes from studies of ~30-year retirements on US market history — shorthand, not a law.</p>" +
     (swr
       ? "<p>Your plan re-takes " + pct(gl.swr) + " of the <em>current</em> balance every year, so the pot can never fully empty — the real risk is <strong>lean years</strong> where " + pct(gl.swr) + " of a fallen portfolio doesn't cover the budget. That's why this app says &ldquo;funded vs short&rdquo;, never &ldquo;success rate&rdquo;, in this mode.</p>"
-      : "<p>Your plan withdraws the budget regardless of markets, so the pot <em>can</em> run dry — and your " + (gl.lifeExp - retAge) + "-year retirement leans on it longer than the ~30 years the studies assumed. Your first-year draw: <strong>" + (m.portRet > 0 ? ((rows[retIdx] || {}).withdrawal || 0) / m.portRet * 100 : 0).toFixed(1) + "%</strong>.</p>")));
+      : "<p>Your plan withdraws the budget regardless of markets, so the pot <em>can</em> run dry — and your " + (gl.lifeExp - retAge) + "-year retirement leans on it longer than the ~30 years the studies assumed. Your first-year draw: <strong>" + (m.portRet > 0 ? (flow(retIdx).withdrawal || 0) / m.portRet * 100 : 0).toFixed(1) + "%</strong>.</p>")));
 
   // Coast FIRE
   const r0ret = portReturnAt(gl, currentAge, retAge);
@@ -494,7 +501,7 @@ export function renderExplanation(projs, gl, scenarios) {
       "</div>" +
       "<p>Same average return, different order, very different retirement: with a % draw a crash right after you stop earning shrinks your paycheck exactly when there's no salary to fall back on. The bigger the steady floor, the less it bites. The risk rows on the Results tiles replay real historical sequences against this exact plan: how often a year falls below 90% of budget, by how much, and how much is missing in a bad case.</p>"));
   } else {
-    const wdRate = m.portRet > 0 ? ((rows[retIdx] || {}).withdrawal || 0) / m.portRet * 100 : 0;
+    const wdRate = m.portRet > 0 ? (flow(retIdx).withdrawal || 0) / m.portRet * 100 : 0;
     concepts.push(concept("Sequence-of-returns risk", "", "why the first retirement years matter most",
       '<div class="expl-rows">' +
       row("Your first-year draw rate", wdRate.toFixed(1) + '% <span class="tgt">4% &asymp; the 30-year rule of thumb</span>', wdRate <= 4 ? "ok" : wdRate <= 5 ? "" : "err") +

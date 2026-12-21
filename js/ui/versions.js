@@ -2,27 +2,42 @@
 // version and what it does to the five scenarios, Save update / Undo all, the
 // update log (compare, restore), the first-run review and "Did this happen?".
 // Edits still autosave as before; a version is a dated copy you can go back to.
-import { activePlan } from "./planLine.js?v=8.40";
-import { el, eur } from "../util.js?v=8.40";
-import { state, features } from "../state.js?v=8.40";
-import { recalc } from "../recalc.js?v=8.40";
-import { collectState, applyState } from "../sync.js?v=8.40";
-import { getScenarioName, resolvePay } from "../inputs.js?v=8.40";
-import { snapshotOf, resultsOf, diffFields, diffLists, changeCount, impactLines, impactRows, addVersion,
-         duePrompts, rebaseResidence, reviewItems } from "../versionsCore.js?v=8.40";
-import { rentShift } from "./housing.js?v=8.40";
-import { updateToggleUI } from "./controls.js?v=8.40";
-import { revealField } from "./tiles.js?v=8.40";
-import { yearEndChanges, closeYearHistory } from "../yearEnd.js?v=8.40";
-import { renderNwHistory } from "./nwHistory.js?v=8.40";
-import { refreshedText } from "./spending.js?v=8.40";
+import { activePlan } from "./planLine.js?v=8.41";
+import { el, eur } from "../util.js?v=8.41";
+import { state, features } from "../state.js?v=8.41";
+import { recalc } from "../recalc.js?v=8.41";
+import { collectState, applyState, scheduleSave } from "../sync.js?v=8.41";
+import { getScenarioName, resolvePay } from "../inputs.js?v=8.41";
+import { snapshotOf, resultsOf, diffFields, diffLists, changeCount, impactLines, impactRows, addVersion, hasPending,
+         duePrompts, rebaseResidence, reviewItems } from "../versionsCore.js?v=8.41";
+import { rentShift } from "./housing.js?v=8.41";
+import { updateToggleUI } from "./controls.js?v=8.41";
+import { revealField } from "./tiles.js?v=8.41";
+import { yearEndChanges, closeYearHistory } from "../yearEnd.js?v=8.41";
+import { renderNwHistory } from "./nwHistory.js?v=8.41";
+import { refreshedText } from "./spending.js?v=8.41";
 
 const fmtDay = ts => new Date(ts).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" });
 const esc = s => String(s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
 
-function currentResults() {
+// savedAt: also keep each scenario's net-worth path (v8.20: the frozen plan)
+function currentResults(savedAt) {
   if (!state.lastScenarios || !state.lastProjs) return [];
-  return resultsOf(state.lastScenarios, state.lastProjs, state.lastStops, [0, 1, 2, 3, 4].map(getScenarioName));
+  return resultsOf(state.lastScenarios, state.lastProjs, state.lastStops, [0, 1, 2, 3, 4].map(getScenarioName), savedAt);
+}
+// A version saved while the 90% stop ages were still being worked out (every
+// year-end close and restore, a quick manual save) gets its results when they arrive,
+// as long as the settings are still the ones it saved (audit 2026-12-21 E3).
+let filling = null;   // the version saved in this tab that waits for its results
+function fillPending(cur) {
+  const v = lastVersion();
+  if (!v || !hasPending(v.results) || changeCount(v.snapshot, cur) > 0) return;
+  if ((v.snapshot.ibkr || {}).total !== (cur.ibkr || {}).total) return;
+  const results = currentResults(v.ts);
+  if (!results.length || hasPending(results)) return;
+  state.versions = [...state.versions.slice(0, -1), { ...v, results }];
+  // only the tab that saved it writes it: a device that merely loaded it made no edit
+  if (filling === v.id) { filling = null; scheduleSave(); }
 }
 // v8.21: a field's name as the Changes tab shows it: its caption, plus the word
 // before it when it is not the first box of its line ("Her take-home · until age").
@@ -49,9 +64,9 @@ export function saveVersion(note, kind) {
     id: ts.toString(36), ts, kind: kind || "save",
     note: (note || "").trim(), changes: prev ? changeCount(prev.snapshot, snap) : 0,
     // v8.20: the results keep each scenario's net-worth path: the frozen plan
-    snapshot: snap, results: state.lastScenarios && state.lastProjs
-      ? resultsOf(state.lastScenarios, state.lastProjs, state.lastStops, [0, 1, 2, 3, 4].map(getScenarioName), ts) : [],
+    snapshot: snap, results: currentResults(ts),
   });
+  filling = hasPending(lastVersion().results) ? lastVersion().id : null;
   recalc();   // re-renders the panel and autosaves (versions ride in the saved row)
 }
 
@@ -157,7 +172,7 @@ export function answerPrompt(key, yes) {
 function yearEndHtml(gl) {
   const closing = gl.baseYear;
   const fields = collectState().fields;
-  const ch = yearEndChanges(fields, closing, gl.inflation, state.pensionsMore, !!state.home, state.payChanges);
+  const ch = yearEndChanges(fields, closing, gl.inflation, state.pensionsMore, !!state.home, state.payChanges, state.rentMoves);
   const nw = Math.round((state.ibkrTotal || 0) + (gl.cash || 0));
   const overdue = [["Portfolio", state.ibkrAsOf, 92], ["Spending", fields.spendUpdated, 183], ["Pensions", fields.pensionUpdated, 365]]
     .filter(([, d, days]) => !d || refreshedText(d, new Date(), days).stale).map(([n]) => n);
@@ -166,7 +181,7 @@ function yearEndHtml(gl) {
     '<div class="up-actions"><div class="inp cur"><span class="pre">\u20ac</span><input type="text" id="yeNw" value="' + nw + '" inputmode="decimal"></div>' +
     '<span class="tgt">IBKR ' + eur(state.ibkrTotal || 0) + (state.ibkrAsOf ? ' as of ' + state.ibkrAsOf : '') + ' + cash ' + eur(gl.cash || 0) + (state.ibkrAsOf && state.ibkrAsOf < closing + '-12-01' ? '. Import the 31 Dec statement first for an exact figure.' : '') + '</span></div>' +
     '<div><b>2 · Move \u201ctoday\u201d to ' + (closing + 1) + '</b>: ages move up a year; amounts in today\u2019s money not refreshed in ' + closing + ' are raised by inflation (' + (gl.inflation * 100).toFixed(1) + '%). Untick any to keep it as typed.</div>' +
-    '<div class="up-changes">' + ch.map(c => '<label class="ye-row"><input type="checkbox" data-ye="' + c.id + '"' + (c.checked ? ' checked' : '') + '> ' + esc(c.label) + ': ' + eur(c.from) + ' \u2192 <b>' + eur(c.to) + '</b> <span class="tgt">(' + c.why + ')</span></label>').join('') + '</div>' +
+    '<div class="up-changes">' + ch.map(c => '<label class="ye-row"><input type="checkbox" data-ye="' + c.id + '"' + (c.checked ? ' checked' : '') + '> ' + esc(c.label) + ': ' + (c.add ? '<b>+' + eur(c.add) + '</b>/mo' : eur(c.from) + ' \u2192 <b>' + eur(c.to) + '</b>') + ' <span class="tgt">(' + c.why + ')</span></label>').join('') + '</div>' +
     '<div><b>3 · Check-ins due</b>: ' + (overdue.length ? esc(overdue.join(', ')) : 'none') + '</div>' +
     '<div class="up-actions"><button type="button" class="dp-add up-save" data-ye-apply="1">Close ' + closing + ' and save</button><button type="button" class="dp-add" data-ye-cancel="1">Cancel</button></div></div>';
 }
@@ -175,12 +190,15 @@ export function applyYearEnd() {
   const closing = gl.baseYear, fields = collectState().fields;
   const nw = parseFloat(String(el("yeNw")?.value || "").replace(/[^\d.]/g, ""));
   const picked = new Set([...document.querySelectorAll("[data-ye]")].filter(c => c.checked).map(c => c.dataset.ye));
-  for (const c of yearEndChanges(fields, closing, gl.inflation, state.pensionsMore, !!state.home, state.payChanges)) if (picked.has(c.id)) {
+  for (const c of yearEndChanges(fields, closing, gl.inflation, state.pensionsMore, !!state.home, state.payChanges, state.rentMoves)) if (picked.has(c.id)) {
     if (c.id.startsWith('pm:')) { const p = state.pensionsMore[+c.id.slice(3)]; if (p) p.amt = c.to; }
     else if (c.id.startsWith('pc:')) { const p = state.payChanges[+c.id.slice(3)]; if (p) p.amt = c.to; }
+    else if (c.id.startsWith('pg:')) { const p = state.payChanges[+c.id.slice(3)]; if (p) p.gross = c.to; }
+    else if (c.id.startsWith('rm:')) { const m = state.rentMoves[+c.id.slice(3)]; if (m) m.rent = c.to; }
+    // after the inflation rows (list order): the rights come on top of the raised amount
+    else if (c.id.startsWith('acc:')) { const f = c.id.slice(4); setMoney(f, Math.round((parseFloat(el(f).value) || 0) + c.add)); }
     else setMoney(c.id, c.to);
   }
-  if (picked.has("propRentSaved")) state.rentMoves = state.rentMoves.map(m => ({ ...m, rent: m.rent == null ? null : Math.round(m.rent * (1 + gl.inflation)) }));
   if (nw > 0) { state.nwHistory = closeYearHistory(state.nwHistory, closing, nw); renderNwHistory(); }
   const by = el("baseYear"); if (by) by.value = String(closing + 1);
   state.yearEndOpen = false;
@@ -214,8 +232,9 @@ function markChanged(fields) {
 export function renderUpdatePanel(gl) {
   const host = el("updatePanel"); if (!host) return;
   ensureFirstVersion();
-  const v = lastVersion();
   const cur = snapshotOf(collectState());
+  fillPending(cur);
+  const v = lastVersion();
   const fields = v ? diffFields(v.snapshot, cur) : [];
   const lists = v ? diffLists(v.snapshot, cur) : [];
   const now = currentResults();
@@ -232,7 +251,10 @@ export function renderUpdatePanel(gl) {
   const prompts = duePrompts({
     year: y, rentMoves: state.rentMoves, residence: state.residence,
     // a plan that is on in some scenarios but not yet a fact in all of them
-    propBuyYear: gl.propBuyYear, propOn: gl.propPrice > 0 && [1, 2, 3, 4, 5].some(s => features[s].prop) && ![1, 2, 3, 4, 5].every(s => features[s].prop),
+    // (a purchase is a fact once confirmed, state.home, not when every scenario has it:
+    // audit 2026-12-21 F3)
+    propBuyYear: gl.propBuyPlanned, propPaidYear: gl.propBuyYear,
+    propOn: gl.propPrice > 0 && !gl.homeOwned && [1, 2, 3, 4, 5].some(s => features[s].prop),
     childBirthYear: gl.childBirthYear, childOn: [1, 2, 3, 4, 5].some(s => features[s].child) && ![1, 2, 3, 4, 5].every(s => features[s].child),
     payChanges: state.payChanges, baseIncome: parseFloat(el("baseIncome")?.value) || 0,
   });
@@ -255,7 +277,7 @@ export function renderUpdatePanel(gl) {
   const TREND = { up: '<svg class="up-tr up" viewBox="0 0 24 24" aria-label="up"><polyline points="4 16 10 10 14 14 20 8"/><polyline points="14 8 20 8 20 14"/></svg>',
                   down: '<svg class="up-tr down" viewBox="0 0 24 24" aria-label="down"><polyline points="4 8 10 14 14 10 20 16"/><polyline points="14 16 20 16 20 10"/></svg>' };
   const impact = () => '<div class="up-impact">' + impactRows(v && v.results, now).map((r, i) => {
-    const age = r.ageChanged ? (r.ageFrom ?? "\u2014") + " \u2192 <b>" + (r.ageTo ?? "\u2014") + "</b>" : "<b>" + (r.ageTo ?? "\u2014") + "</b>";
+    const age = r.pending ? '<span title="Working out the 90% stop age">\u2026</span>' : r.ageChanged ? (r.ageFrom ?? "\u2014") + " \u2192 <b>" + (r.ageTo ?? "\u2014") + "</b>" : "<b>" + (r.ageTo ?? "\u2014") + "</b>";
     return '<div class="up-sc c' + (i + 1) + '"><span class="nm">' + esc(r.name) + '</span><span class="ag">stop ' + age + '</span><span class="fi">' + r.fire + (r.trend ? TREND[r.trend] : "") + "</span></div>";
   }).join("") + "</div>";
   h += '<div class="up-main"><div class="up-hd">Impact on your scenarios</div>';
@@ -266,7 +288,7 @@ export function renderUpdatePanel(gl) {
     if (n) h += '<div class="up-actions"><input type="text" id="upNote" placeholder="Note (optional)" maxlength="80"><button type="button" class="dp-add up-save" data-save="1">Save update</button><button type="button" class="dp-add" data-undo="1">Undo all</button></div>';
     // v8.20.1: no frozen plan yet (versions saved before v8.20) and nothing to save:
     // one tap saves today's version, which becomes the plan
-    else if (!activePlan()) h += '<div class="tgt">No plan to compare with yet: save today\u2019s version and it becomes your plan.</div>' +
+    else if (!activePlan() && !hasPending(v.results)) h += '<div class="tgt">No plan to compare with yet: save today\u2019s version and it becomes your plan.</div>' +
       '<div class="up-actions"><button type="button" class="dp-add up-save" data-save="1" data-note="Plan">Save as my plan</button></div>';
   }
   h += "</div>";

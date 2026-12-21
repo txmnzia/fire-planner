@@ -74,3 +74,15 @@ test('v8.25: the purchase price is in today\'s money, paid inflated to the purch
   // a year-end rollover (price +2%, today moves on) leaves the purchase-year price unchanged
   assert.ok(Math.abs(priceAtBuy({ ...g, propPrice: 306000, baseYear: 2027 }) - nominal) < 1e-6);
 });
+
+test('audit 2026-12-21 F3: an unconfirmed purchase whose year has passed is still paid for (hand-computed)', async () => {
+  const { buyYearFor } = await import('../js/engine.js');
+  assert.equal(buyYearFor(2025, 2026, false), 2026);
+  assert.equal(buyYearFor(2025, 2026, true), 2025);     // owned: the real year, the loan runs from it
+  assert.equal(buyYearFor(2030, 2026, false), 2030);
+  const sc = baseSc({ income: 4000, hasProp: true, hasPartner: false, retAge: 60 });
+  const missed = project(sc, flat({ propBuyYear: buyYearFor(2025, 2026, false) }));
+  assert.ok(Math.abs(missed.rows[0].extraCost - 90000) < 1e-6);     // 300,000 × (20% + 10%), it was 0
+  const inputs = read('js/inputs.js');
+  assert.match(inputs, /const propBuyYear = buyYearFor\(buyPlanned, baseYear, !!state\.home\);/);
+});

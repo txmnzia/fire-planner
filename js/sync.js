@@ -1,16 +1,17 @@
-import { el } from "./util.js?v=8.40";
-import { normalisePayChanges, migrateFromFields } from "./payChanges.js?v=8.40";
-import { state, features } from "./state.js?v=8.40";
-import { LEGACY_RATE_TO_CODE } from "./inputs.js?v=8.40";
-import { recalc } from "./recalc.js?v=8.40";
-import { renderHoldings, renderCheckin } from "./ui/ibkr.js?v=8.40";
-import { renderNwHistory } from "./ui/nwHistory.js?v=8.40";
-import { refreshSituationControls } from "./ui/situation.js?v=8.40";
-import { updateAge, onWdMode, updateToggleUI } from "./ui/controls.js?v=8.40";
-import { db } from "./db.js?v=8.40";
-import { migrateSpending } from "./spendMigration.js?v=8.40";
-import { normaliseRentMoves, normaliseResidence } from "./countries.js?v=8.40";
-import { normalisePensionsMore } from "./pensions.js?v=8.40";
+import { el } from "./util.js?v=8.41";
+import { normalisePayChanges, migrateFromFields } from "./payChanges.js?v=8.41";
+import { state, features } from "./state.js?v=8.41";
+import { LEGACY_RATE_TO_CODE } from "./inputs.js?v=8.41";
+import { recalc } from "./recalc.js?v=8.41";
+import { renderHoldings, renderCheckin } from "./ui/ibkr.js?v=8.41";
+import { renderNwHistory } from "./ui/nwHistory.js?v=8.41";
+import { refreshSituationControls } from "./ui/situation.js?v=8.41";
+import { updateAge, onWdMode, updateToggleUI } from "./ui/controls.js?v=8.41";
+import { db } from "./db.js?v=8.41";
+import { syncDecision } from "./syncDecision.js?v=8.41";
+import { migrateSpending } from "./spendMigration.js?v=8.41";
+import { normaliseRentMoves, normaliseResidence } from "./countries.js?v=8.41";
+import { normalisePensionsMore } from "./pensions.js?v=8.41";
 
 // ── STATE + SYNC ────────────────────────────────────────────────────────────
 const SYNC_FIELDS = [
@@ -55,6 +56,8 @@ let syncTimer   = null;
 let isSyncLoad  = false;
 let lastSynced  = null;
 let localTs     = 0;
+let baseTs      = null;   // ts of the account's copy this device last pulled or pushed (syncDecision.js)
+let triedTs     = null;   // ts of the last push sent, whether or not its answer arrived
 let pollTimer   = null;
 
 export function collectState() {
@@ -171,25 +174,31 @@ export function withoutSave(fn) {
   try { fn(); } finally { isSyncLoad = false; }
 }
 
-export async function syncSave() {
-  if (!sb || !userId) return;
-  setSyncStatus('syncing');
+function setBase(ts) {
+  baseTs = ts;
+  try { localStorage.setItem('fire_synced_ts', String(ts)); } catch {}
+}
+
+// Send this device's state (only called by syncRound, after it has compared).
+async function pushLocal() {
   const data = collectState();
   data.ts = localTs || (localTs = Date.now());
-  try {
-    const { error } = await sb.from('state')
-      .upsert({ user_id: userId, data, ts: data.ts, updated_at: new Date().toISOString() });
-    if (error) throw error;
-    lastSynced = new Date();
-    setSyncStatus('ok');
-  } catch { setSyncStatus('error'); }
+  triedTs = data.ts;
+  const { error } = await sb.from('state')
+    .upsert({ user_id: userId, data, ts: data.ts, updated_at: new Date().toISOString() });
+  if (error) throw error;
+  setBase(data.ts);
 }
 
 // Apply a pulled payload and mirror it to localStorage, so a device that only
 // ever pulls still has the data offline or after a reload.
-function applyRemote(data) {
-  applyState(data);
-  try { localStorage.setItem('fire_state', JSON.stringify(data)); } catch {}
+function applyRemote(remote) {
+  if (!remote.data || remote.data.v !== 1) throw new Error('unknown saved version');
+  clearTimeout(syncTimer); syncTimer = null;
+  applyState(remote.data);
+  localTs = remote.ts;
+  try { localStorage.setItem('fire_state', JSON.stringify(remote.data)); } catch {}
+  setBase(remote.ts);
 }
 
 async function fetchRemote() {
@@ -198,28 +207,55 @@ async function fetchRemote() {
   return data;   // null when this account has never saved
 }
 
-// Last-write-wins on ts, the app's existing contract: pull if the account's
-// copy is strictly newer, push if this device's is. On a device's first
-// sign-in this uploads its local state when the account is empty or older.
-export async function syncLoad() {
-  if (!sb || !userId) return false;
-  const remote = await fetchRemote();
-  if (remote && remote.ts > localTs) {
-    applyRemote(remote.data);
-    lastSynced = new Date();
-    return true;
-  }
-  // Push only real local state: an untouched device (localTs 0, empty form)
-  // must never upload its blank form.
-  if (localTs && (!remote || remote.ts < localTs)) await syncSave();
-  return false;
+function askWhichCopy(remoteTs) {
+  // a hidden tab cannot show the question: stop here, the next visible poll asks
+  if (document.visibilityState !== 'visible') throw new Error('conflict');
+  const when = new Date(remoteTs).toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
+  return confirm('Another device saved changes on ' + when + ' that this page had not loaded, and you changed something here too.\n\n' +
+    'OK: load the other version. Your changes here since the last sync are lost.\n' +
+    'Cancel: keep what is on this screen. The other device\u2019s changes are lost.') ? 'pull' : 'push';
 }
+
+// One sync round, the only place that pushes or pulls (audit 2026-12-21 E1): read
+// the account's copy, compare (syncDecision), then act. Rounds run one after the
+// other, so a poll never compares against a copy that a save is just replacing.
+// Returns what it did: 'none' | 'push' | 'pull'.
+let rounds = Promise.resolve();
+function syncRound() { return (rounds = rounds.then(round, round)); }
+async function round() {
+  if (!sb || !userId) return 'none';
+  const remote = await fetchRemote();
+  // from here to the pull nothing awaits, so an edit cannot slip in between
+  const remoteTs = remote ? remote.ts : null;
+  // our own earlier push that reached the server although its answer got lost
+  if (remoteTs != null && remoteTs === triedTs) setBase(remoteTs);
+  let what = syncDecision(localTs, baseTs, remoteTs);
+  if (what === 'ask') what = askWhichCopy(remoteTs);
+  if (what === 'pull') applyRemote(remote);
+  else if (what === 'push') await pushLocal();
+  else if (remoteTs != null) setBase(remoteTs);
+  if (what !== 'none') lastSynced = new Date();
+  return what;
+}
+
+export async function syncSave() {
+  clearTimeout(syncTimer); syncTimer = null;   // no save pending any more: polling may resume
+  if (!sb || !userId) return;
+  setSyncStatus('syncing');
+  try { await syncRound(); setSyncStatus('ok'); } catch { setSyncStatus('error'); }
+}
+
+// First round after sign-in or page load. Returns true when it pulled.
+export async function syncLoad() { return (await syncRound()) === 'pull'; }
 
 export function scheduleSave() {
   if (isSyncLoad) return;
+  // first edit on a device that never compared: what it had until now is its base
+  if (baseTs == null) baseTs = localTs;
   localTs = Date.now();
   const st = collectState(); st.ts = localTs;
   try { localStorage.setItem('fire_state', JSON.stringify(st)); } catch {}
+  setBase(baseTs);   // written with the state it belongs to (another tab may have moved it)
   if (!userId) return;
   clearTimeout(syncTimer);
   syncTimer = setTimeout(syncSave, 2500);
@@ -259,20 +295,21 @@ export async function connectSync() {
 export async function disconnectSync() {
   if (sb) await sb.auth.signOut().catch(() => {});
   userId = ''; userEmail = '';
+  clearTimeout(syncTimer); syncTimer = null;
   if (pollTimer) { clearInterval(pollTimer); pollTimer = null; }
   setSyncStatus('idle');
   closeSyncModal();
 }
 
-// Background poll so an already-open tab picks up edits made on another device.
+// Background poll so an already-open tab picks up edits made on another device
+// (and sends an edit whose own save failed).
 async function syncPoll() {
   if (!sb || !userId) return;
   if (syncTimer) return;                               // a local save is pending — don't clobber it
   const ae = document.activeElement;                  // user is mid-edit — leave their input alone
   if (ae && /^(INPUT|SELECT|TEXTAREA)$/.test(ae.tagName)) return;
   try {
-    const remote = await fetchRemote();
-    if (remote && remote.ts > localTs) { applyRemote(remote.data); lastSynced = new Date(); setSyncStatus('ok'); }
+    await syncRound(); setSyncStatus('ok');
   } catch { /* transient network blip — try again next tick */ }
 }
 
@@ -298,10 +335,12 @@ export function closeSyncModal() {
   el('syncOverlay').style.display = 'none';
 }
 
-export async function syncNow() { localTs = Date.now(); await syncSave(); }
+export async function syncNow() { await syncSave(); }
 
 export function loadState() {
   const saved = localStorage.getItem('fire_state');
+  const base = parseInt(localStorage.getItem('fire_synced_ts'));
+  baseTs = isNaN(base) ? null : base;
   if (saved) { try { applyState(JSON.parse(saved)); } catch {} }
   // No saved state: the form stays empty (no personal data ships with the app).
   // Signing in pulls the real state from Supabase.
@@ -317,8 +356,9 @@ export async function initSync() {
     if (!id || id === userId) return;
     userId = id; userEmail = session.user.email || '';
     setSyncStatus('syncing');
-    try { await syncLoad(); setSyncStatus('ok'); startPolling(); }
+    try { await syncLoad(); setSyncStatus('ok'); }
     catch { setSyncStatus('error'); }
+    startPolling();   // also after a failed first round, so the next one can recover
   };
   sb.auth.onAuthStateChange((_event, session) => { onSession(session); });
   const { data } = await sb.auth.getSession();

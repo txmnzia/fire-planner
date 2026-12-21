@@ -1,9 +1,9 @@
-import { el, numVal, optVal } from "./util.js?v=8.40";
-import { state, features } from "./state.js?v=8.40";
-import { yearElapsedOf } from "./planVsActual.js?v=8.40";
-import { effectiveFeatures } from "./checks.js?v=8.40";
-import { payChangesFor } from "./payChanges.js?v=8.40";
-import { pensionNet, pensionsMoreNet } from "./pensions.js?v=8.40";
+import { el, numVal, optVal } from "./util.js?v=8.41";
+import { state, features } from "./state.js?v=8.41";
+import { yearElapsedOf } from "./planVsActual.js?v=8.41";
+import { effectiveFeatures } from "./checks.js?v=8.41";
+import { payChangesFor } from "./payChanges.js?v=8.41";
+import { pensionNet, pensionsMoreNet } from "./pensions.js?v=8.41";
 
 
 // Optional money field: null when empty (unlike optVal, 0 is a valid value).
@@ -30,17 +30,17 @@ export function getWindfalls() {
     .filter(w => !isNaN(w.yr) && !isNaN(w.amt) && w.amt > 0);
 }
 
-export { COUNTRY_TAX } from "./taxTable.js?v=8.40";
-import { COUNTRY_TAX } from "./taxTable.js?v=8.40";
+export { COUNTRY_TAX } from "./taxTable.js?v=8.41";
+import { COUNTRY_TAX } from "./taxTable.js?v=8.41";
 // Legacy saved states stored the numeric rate as the select value; map to a country code.
 export const LEGACY_RATE_TO_CODE = { "30":"FR", "28":"PT", "26":"ES", "32":"NL", "0":"BE", "33":"IE",
                               "15":"GR", "10":"HR", "19":"PL", "25":"SI", "20":"EE", "27":"DK" };
 
 // Living alone costs about 70% of what two people spend: SOLO_SHARE lives in the
 // engine since v8.11 (one constant); re-exported for older importers.
-import { SOLO_SHARE, residenceAt, investNowMonthly } from "./engine.js?v=8.40";
-import { netPay, grossFromNet, hasNetCalc } from "./netPay.js?v=8.40";
-import { buildResidence, normaliseRentMoves, buyCostPreset, plansForScenario } from "./countries.js?v=8.40";
+import { SOLO_SHARE, residenceAt, investNowMonthly, buyYearFor } from "./engine.js?v=8.41";
+import { netPay, grossFromNet, hasNetCalc } from "./netPay.js?v=8.41";
+import { buildResidence, normaliseRentMoves, buyCostPreset, plansForScenario } from "./countries.js?v=8.41";
 export { SOLO_SHARE };
 // v8.7: yearly items (€/yr, shared) count in the default too, as a monthly amount.
 export function soloSharedFrom(entered, sharedNow, yearlyItems) {
@@ -64,6 +64,8 @@ export function getGlobals() {
   const joint = numVal("samPaysIn",0) + numVal("partnerPaysIn",0);
   const retMult = 1 + Math.max(-0.9, Math.min(1, numVal("retSpendChange",0)/100));
   const rentNow = numVal("propRentSaved",0);
+  const buyPlanned = optVal("propBuyYear") || numVal("propBuyYear",2029);
+  const propBuyYear = buyYearFor(buyPlanned, baseYear, !!state.home);
   const gl = {
     currentAge,
     invested:     state.ibkrTotal,
@@ -128,11 +130,12 @@ export function getGlobals() {
     soloSharedRet:     soloSharedFrom(null, joint, numVal("yearlyItems",0))*retMult,
     soloSharedDerived: true,
     // global property config
-    propBuyYear:      optVal("propBuyYear") || numVal("propBuyYear",2029),
+    propBuyYear,                     // never a past year unless you own it (buyYearFor)
+    propBuyPlanned:   buyPlanned,    // the year typed, for the "Did you buy?" question
     propPrice:        numVal("propPrice",0),
     propDownPct:      numVal("propDownPct",20)/100,
     // v8.13: empty = the buying-cost default of the country you live in that year
-    propTxCostPct:    (optNum("propTxCostPct") ?? buyCostPreset(residenceAt({ residence }, optVal("propBuyYear") || numVal("propBuyYear",2029))?.country))/100,
+    propTxCostPct:    (optNum("propTxCostPct") ?? buyCostPreset(residenceAt({ residence }, propBuyYear)?.country))/100,
     propFixedYears:   optNum("propFixedYears"),
     propRateAfter:    optNum("propRateAfter") == null ? null : optNum("propRateAfter")/100,
     propCharges:      numVal("propCharges",0),

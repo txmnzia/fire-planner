@@ -1,5 +1,5 @@
-import { healthPresetMonthly } from "./health.js?v=8.40";
-import { accrualGrossMonthly, pensionNet } from "./pensions.js?v=8.40";
+import { healthPresetMonthly } from "./health.js?v=8.41";
+import { accrualGrossMonthly, pensionNet } from "./pensions.js?v=8.41";
 // ── MATH ───────────────────────────────────────────────────────────────────
 export function portReturnAt(gl, age, retAge) {
   const sNow=gl.stockAlloc, sRet=1-gl.bondAllocRet;
@@ -37,6 +37,12 @@ function balanceAfter(P, rate, pay, months) {
 // The purchase price is typed in today's money (v8.25, owner's decision, audit
 // 2026-11 F9): the plan pays it inflated to the purchase year. A home you own keeps
 // the price you paid (a past fact, never re-inflated).
+// The year the plan pays for a home (audit 2026-12-21 F3): the planned year, but never
+// before the plan's "today" while the purchase is not confirmed. Without this a
+// purchase whose year went by became a home, its rent saved and its equity for free.
+export function buyYearFor(plannedYear, baseYear, owned) {
+  return owned ? plannedYear : Math.max(plannedYear, baseYear);
+}
 export function priceAtBuy(gl) {
   const p = gl.propPrice || 0;
   if (gl.homeOwned) return p;
@@ -1130,6 +1136,13 @@ export function project(sc, gl, opts) {
 export function rowCost(row) {
   const r = row || {};
   return Math.max(0, (r.spending || 0) + (r.childCost || 0) + (r.mortgagePayment || 0) + (r.ownership || 0) - (r.rentSavings || 0) - (r.partnerContrib || 0));
+}
+
+// The first projection row as a full year (audit 2026-12-21 E2). Since v8.40 row 0
+// only holds the rest of the year, so "per month today" must never be row 0 / 12:
+// late in December that is a few days of income and spending.
+export function fullFirstRow(sc, gl, proj) {
+  return gl.yearElapsed > 0 ? project(sc, { ...gl, yearElapsed: 0 }).rows[0] : proj.rows[0];
 }
 
 // ── PLAN vs ACTUAL ───────────────────────────────────────────────────────────
