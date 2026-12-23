@@ -1,13 +1,39 @@
-import { el, eur, fmtK } from "../util.js?v=8.41";
-import { scenarioIssues } from "../checks.js?v=8.41";
-import { state } from "../state.js?v=8.41";
-import { getScenarioName } from "../inputs.js?v=8.41";
-import { vsPlanFor } from "./planLine.js?v=8.41";
-import { portReturnAt, yearOneBudget, yearOnePermBudget, partnerContributionNote, project, pensionMonthlyAt, taxRateAt, homeEquityAt, scGl } from "../engine.js?v=8.41";
-import { mcHeadlineHTML, confFor } from "./mcTab.js?v=8.41";
+import { el, eur, fmtK } from "../util.js?v=8.42";
+import { scenarioIssues } from "../checks.js?v=8.42";
+import { state } from "../state.js?v=8.42";
+import { getScenarioName } from "../inputs.js?v=8.42";
+import { vsPlanFor } from "./planLine.js?v=8.42";
+import { portReturnAt, yearOneBudget, yearOnePermBudget, partnerContributionNote, project, pensionMonthlyAt, taxRateAt, homeEquityAt, scGl } from "../engine.js?v=8.42";
+import { mcHeadlineHTML, confFor } from "./mcTab.js?v=8.42";
 
 // ── MILESTONE RENDER ───────────────────────────────────────────────────────
 const SC_COLORS=["s1","s2","s3","s4","s5"];
+
+// The years you both spend less because she cannot pay her part (row.trim, v8.42), in
+// today's €/month: [{from, to, max, ret}] by your age. A new span starts after a gap, at
+// the stop, or when the amount jumps (a leave year is not averaged into the next ones).
+export function trimSpans(rows, gl, firstYearPart = 1) {
+  const out = []; let prev = null;
+  rows.forEach((r, i) => {
+    const mo = Math.round((r.trim || 0) / 12 / (i === 0 ? firstYearPart : 1) / Math.pow(1 + gl.inflation, r.yr - gl.baseYear));
+    if (!(mo > 0)) { prev = null; return; }
+    const ret = r.phase === 'ret', last = out[out.length - 1];
+    if (prev != null && last.ret === ret && mo <= prev * 1.5 && mo >= prev / 1.5) { last.to = r.age; last.max = Math.max(last.max, mo); }
+    else out.push({ from: r.age, to: r.age, max: mo, ret });
+    prev = mo;
+  });
+  return out;
+}
+const ages = s => s.from === s.to ? 'at ' + s.from : 'from ' + s.from + ' to ' + s.to;
+export const trimText = spans => spans.map(s => (s.from === s.to ? '' : 'up to ') + eur(s.max) + '/mo ' + ages(s)).join(', ');
+// The tile row: the largest cut once you stop, else the largest before; the other years after "also".
+export function trimCell(spans) {
+  if (!spans.length) return null;
+  const after = spans.filter(s => s.ret), pool = after.length ? after : spans;
+  const main = pool.reduce((a, b) => b.max > a.max ? b : a), rest = spans.filter(s => s !== main);
+  const also = rest.length ? ', also ' + (rest[0].from === rest[rest.length - 1].to ? rest[0].from : rest[0].from + ' to ' + rest[rest.length - 1].to) : '';
+  return { v: '\u2212' + eur(main.max) + '/mo', sub: ages(main) + also, cls: 'warn' };
+}
 
 // Shared per-scenario card metrics — the single source of financial display
 // logic for both the Scenarios cards and the Results summary tiles.
@@ -95,6 +121,14 @@ export function computeCardMetrics(sc, gl, proj) {
   // v8.33 tile figures (owner's choice of FIRE metrics, DECISIONS 2026-11-26).
   // Net worth at stop INCLUDING the home: portfolio + cash + home equity. Not the
   // basis of any verdict (the FIRE number is a portfolio number), shown for context.
+  // v8.42: what you both spend less per month (today's €) in the first year you stop,
+  // because her fair part is more than she can pay. In the plan, not only in bad years.
+  m.trimMonthly = Math.round(((proj.rows[iRet] || {}).trim || 0) / 12 / (iRet === 0 ? w0 : 1) / Math.pow(1 + gl.inflation, nAccum));
+  // every such cut in the plan, working years included, as spans of ages
+  m.trimSpans = trimSpans(proj.rows, gl, w0);
+  // what she pays that same year, from the same row, so it always agrees with the cut
+  m.contribMonthly = Math.round(((proj.rows[iRet] || {}).partnerContrib || 0) / 12 / (iRet === 0 ? w0 : 1) / Math.pow(1 + gl.inflation, nAccum));
+  m.contribShare = (proj.rows[iRet] || {}).partnerShare || 0;
   m.homeEquity = homeEquityAt(gl, sc, retYear);
   m.netWorthAtStop = portRet + m.homeEquity;
   // Progress today: what you hold today against the FIRE number in today's money
@@ -255,10 +289,11 @@ export function renderSummaryTiles(projs, gl, scenarios, stops) {
   // drawn on every tile ("—" where it does not apply), each row is one line, and a
   // row with a sub-line on any tile reserves it on all, so rows line up across tiles.
   const ROWS = [
-    ['age', 'Stop year', 'The year you stop, at the earliest age at which 9 market histories in 10 never fall below 90% of your budget (with the 10% guardrail in bad years). Under it: the age if every year is exactly average.'],
+    ['age', 'Stop year', 'The year you stop, at the earliest age at which 9 market histories in 10 never fall below 90% of your budget (with the 10% guardrail in bad years; what you both spend less because she cannot pay her part is not counted). Under it: the age if every year is exactly average.'],
     ['fire', 'FIRE Number', ''],
     ['nw', 'NW at stop', 'Portfolio + cash + home equity (home value minus the loan left) when you stop. The FIRE number is compared with the portfolio only.'],
     ['prog', 'Progress today', 'What you hold today as a share of this scenario\u2019s FIRE number in today\u2019s money (the number deflated from the stop year).'],
+    ['trim', 'Spend less', 'What you both spend less per month (today\u2019s money) because her fair part of the shared costs is more than she can pay: the largest cut once you stop, and your age. "Also" = other ages with a cut, while you still work included; the amounts are on the Explanation tab. The stop age counts on these cuts.'],
     ['under', '\u26a0 Underfunded', 'Savings run out before the stop age.'],
     ['lasts', 'Money lasts', 'Age the money runs out in the plan (shown only when it does not reach life expectancy).'],
   ];
@@ -277,6 +312,7 @@ export function renderSummaryTiles(projs, gl, scenarios, stops) {
       cells.nw = { v: eur(m.netWorthAtStop),
         sub: sc.hasProp ? (m.retYear < gl.propBuyYear ? 'buys in ' + gl.propBuyYear : 'incl. home ' + fmtK(m.homeEquity)) : '' };
       if (m.progressNow != null) cells.prog = { v: Math.round(m.progressNow*100) + '% <span class="tgt">of FIRE nb</span>', cls: m.progressNow >= 1 ? 'ok' : '' };
+      const cut = trimCell(m.trimSpans); if (cut) cells.trim = cut;
       if (m.infeasibleYear != null) cells.under = { v: m.infeasibleYear + ' (savings exhausted)', cls: 'err' };
       if (!r.lastsOk) cells.lasts = { v: r.lasts, cls: 'err' };
     }

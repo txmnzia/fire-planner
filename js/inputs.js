@@ -1,9 +1,9 @@
-import { el, numVal, optVal } from "./util.js?v=8.41";
-import { state, features } from "./state.js?v=8.41";
-import { yearElapsedOf } from "./planVsActual.js?v=8.41";
-import { effectiveFeatures } from "./checks.js?v=8.41";
-import { payChangesFor } from "./payChanges.js?v=8.41";
-import { pensionNet, pensionsMoreNet } from "./pensions.js?v=8.41";
+import { el, numVal, optVal } from "./util.js?v=8.42";
+import { state, features } from "./state.js?v=8.42";
+import { yearElapsedOf } from "./planVsActual.js?v=8.42";
+import { effectiveFeatures } from "./checks.js?v=8.42";
+import { payChangesFor } from "./payChanges.js?v=8.42";
+import { pensionNet, pensionsMoreNet } from "./pensions.js?v=8.42";
 
 
 // Optional money field: null when empty (unlike optVal, 0 is a valid value).
@@ -30,22 +30,25 @@ export function getWindfalls() {
     .filter(w => !isNaN(w.yr) && !isNaN(w.amt) && w.amt > 0);
 }
 
-export { COUNTRY_TAX } from "./taxTable.js?v=8.41";
-import { COUNTRY_TAX } from "./taxTable.js?v=8.41";
+export { COUNTRY_TAX } from "./taxTable.js?v=8.42";
+import { COUNTRY_TAX } from "./taxTable.js?v=8.42";
 // Legacy saved states stored the numeric rate as the select value; map to a country code.
 export const LEGACY_RATE_TO_CODE = { "30":"FR", "28":"PT", "26":"ES", "32":"NL", "0":"BE", "33":"IE",
                               "15":"GR", "10":"HR", "19":"PL", "25":"SI", "20":"EE", "27":"DK" };
 
 // Living alone costs about 70% of what two people spend: SOLO_SHARE lives in the
 // engine since v8.11 (one constant); re-exported for older importers.
-import { SOLO_SHARE, residenceAt, investNowMonthly, buyYearFor } from "./engine.js?v=8.41";
-import { netPay, grossFromNet, hasNetCalc } from "./netPay.js?v=8.41";
-import { buildResidence, normaliseRentMoves, buyCostPreset, plansForScenario } from "./countries.js?v=8.41";
+import { SOLO_SHARE, residenceAt, investNowMonthly, buyYearFor } from "./engine.js?v=8.42";
+import { netPay, grossFromNet, hasNetCalc } from "./netPay.js?v=8.42";
+import { buildResidence, normaliseRentMoves, buyCostPreset, plansForScenario } from "./countries.js?v=8.42";
 export { SOLO_SHARE };
 // v8.7: yearly items (€/yr, shared) count in the default too, as a monthly amount.
 export function soloSharedFrom(entered, sharedNow, yearlyItems) {
   return entered != null ? entered : Math.round(((sharedNow || 0) + (yearlyItems || 0)/12) * SOLO_SHARE);
 }
+
+// What she keeps for herself when the field is empty (v8.42), today's €/month.
+export const PARTNER_KEEPS_DEFAULT = 500;
 
 export function getGlobals() {
   const bondNow = numVal("bondAllocNow",0)/100;
@@ -106,6 +109,8 @@ export function getGlobals() {
     partnerPension:    pensionNet(optStr("partnerPensionCountry", "DE"), numVal("partnerPension",0)),
     partnerPensionAge: numVal("partnerPensionAge",67),
     partnerAgeOff,
+    // v8.42: what she always keeps for herself, €/mo; limits her part of the shared costs
+    partnerKeeps:      Math.max(0, optNum("partnerKeeps") ?? PARTNER_KEEPS_DEFAULT),
     // v8.8: one partner model. Spending = four numbers off your accounts; the
     // joint total is what you both pay in; retirement = today × (1 + change).
     // Simple model, multiplier, her savings, share floor/cap and Household FIRE

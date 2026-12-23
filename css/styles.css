@@ -671,6 +671,7 @@ input[type="range"]::-moz-range-thumb{width:13px;height:13px;border-radius:50%;b
 .sc-result-row .v{font-family:'DM Mono',monospace;font-size:10px;color:var(--text);}
 .v.ok{color:var(--ok);}
 .v.err{color:var(--err);}
+.v.warn{color:var(--warn,#fbbf24);}
 .tgt{font-size:9px;opacity:.55;font-weight:400;}
 .tgt.ok{color:var(--ok);opacity:.9;} .tgt.err{color:var(--err);opacity:.9;} .v.muted{color:var(--muted);}
 .ms-chip.sm{font-size:9px;padding:0 5px;margin-left:4px;}

@@ -3,7 +3,7 @@
 // refreshed during the closing year is raised by inflation, so none silently
 // loses a year of inflation; amounts refreshed that year stay as typed.
 
-import { accrualGrossMonthly, PENSION_COUNTRIES } from "./pensions.js?v=8.41";
+import { accrualGrossMonthly, PENSION_COUNTRIES } from "./pensions.js?v=8.42";
 
 // Money fields in today's €: id, label, which check-in stamp refreshes it (if
 // any), and whether it is raised by default (pay is not: a raise is typed).
@@ -16,6 +16,7 @@ export const TODAY_MONEY = [
   { id: 'pension2Amt', label: 'French pension', stamp: 'pensionUpdated' },
   { id: 'propRentSaved', label: 'Rent today' },
   { id: 'partnerPension', label: 'Her pension' },
+  { id: 'partnerKeeps', label: 'She keeps for herself' },
   { id: 'childCostYearly', label: 'Child cost per year' },
   { id: 'childMaternityIncome', label: 'Your leave pay' },
   { id: 'partnerLeaveIncome', label: 'Her leave pay' },

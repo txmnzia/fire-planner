@@ -631,6 +631,7 @@ backend. Items marked *(code)* were only read. What is fixed since: see Resoluti
 | F4 | **Fixed.** Health, child benefit, planned gross pay, planned rents, the closed year's pension rights |
 | F5 | Fixed on the Explanation tab only; the Results tile (`with90`) is **open** |
 | T4 | **Fixed** with E2 |
-| F1, F2, F7 | **Open**, waiting for the owner's decision |
+| F1 | **Fixed in v8.42** (owner's rule): her part follows what you live on, not the portfolio; at most half and at most what she can pay, the rest is spent less (`splitShared`) |
+| F2, F7 | **Open**, waiting for the owner's decision |
 | F6, T1, T2, T3, T5 | **Open** |
 | V2, V3 | Partly: `explanation.test.mjs`, `syncDecision.test.mjs`. V1, V4, V5 **open** |

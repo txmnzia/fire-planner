@@ -5,6 +5,31 @@ for each and what was rejected. The formulas themselves live in README.md; past 
 in AUDIT.md. When a decision here changes, add a new entry rather than rewriting the
 old one, so the history stays readable. No personal figures here (CLAUDE.md rule 7).
 
+## 2026-12-23 · v8.42 Her part follows what you live on, and what she can pay
+
+- **Owner:** once you stop, your income for the split is **what you really live on** that
+  year (your cost, or your pension when higher), not pension + 4% of the portfolio. *Why:*
+  4% understated it in plans that draw more, so she was asked for too much, and it moved
+  with the markets (AUDIT 2026-12-21 F1). The projection, Monte Carlo and the FIRE number
+  now use one definition. *Consequence:* some stop ages move a year later; her part no
+  longer rises in a crash. *Rejected:* keeping 4% so that she steps in, up to half.
+- **Owner:** she pays at most half of the shared costs and never more than her income minus
+  what she keeps for herself (`partnerKeeps`, default 500 a month: her own costs are not
+  in the household budget). Replaces "no floor or cap" (v8.8)
+  and brings back one field about her own money, which v8.8 had removed.
+- **Owner:** what she cannot pay is **spent less by both**, every year. It comes out of the
+  flexible shared costs only (never rent, loan, child, home). *Consequence:* what she keeps
+  changes how you live, not the stop age. *Rejected:* you cover the gap.
+- The limits hold whenever the income split applies: once you stop, and while you work in
+  years with a pay change or your parental leave (v8.8, v8.12). A leave year can have a
+  large cut.
+- The cut is shown: a "Spend less" row on the tiles (the largest once you stop, and every
+  other age with one), all amounts on the Explanation tab and in the year table. It is not
+  counted as a short year.
+- Her real share while you both work as today is a fact and has no limit.
+- The golden master was regenerated: only the 32 fixed-mode households with the partner
+  moved, only after the stop, and no FIRE number moved.
+
 ## 2026-12-21 · v8.41 Plain bugs of the 2026-12-21 audit
 
 - **Owner:** fix only the plain bugs (AUDIT 2026-12-21 E1 to E3, F3, F4, T4). Her share in

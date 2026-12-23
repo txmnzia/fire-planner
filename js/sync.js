@@ -1,17 +1,17 @@
-import { el } from "./util.js?v=8.41";
-import { normalisePayChanges, migrateFromFields } from "./payChanges.js?v=8.41";
-import { state, features } from "./state.js?v=8.41";
-import { LEGACY_RATE_TO_CODE } from "./inputs.js?v=8.41";
-import { recalc } from "./recalc.js?v=8.41";
-import { renderHoldings, renderCheckin } from "./ui/ibkr.js?v=8.41";
-import { renderNwHistory } from "./ui/nwHistory.js?v=8.41";
-import { refreshSituationControls } from "./ui/situation.js?v=8.41";
-import { updateAge, onWdMode, updateToggleUI } from "./ui/controls.js?v=8.41";
-import { db } from "./db.js?v=8.41";
-import { syncDecision } from "./syncDecision.js?v=8.41";
-import { migrateSpending } from "./spendMigration.js?v=8.41";
-import { normaliseRentMoves, normaliseResidence } from "./countries.js?v=8.41";
-import { normalisePensionsMore } from "./pensions.js?v=8.41";
+import { el } from "./util.js?v=8.42";
+import { normalisePayChanges, migrateFromFields } from "./payChanges.js?v=8.42";
+import { state, features } from "./state.js?v=8.42";
+import { LEGACY_RATE_TO_CODE } from "./inputs.js?v=8.42";
+import { recalc } from "./recalc.js?v=8.42";
+import { renderHoldings, renderCheckin } from "./ui/ibkr.js?v=8.42";
+import { renderNwHistory } from "./ui/nwHistory.js?v=8.42";
+import { refreshSituationControls } from "./ui/situation.js?v=8.42";
+import { updateAge, onWdMode, updateToggleUI } from "./ui/controls.js?v=8.42";
+import { db } from "./db.js?v=8.42";
+import { syncDecision } from "./syncDecision.js?v=8.42";
+import { migrateSpending } from "./spendMigration.js?v=8.42";
+import { normaliseRentMoves, normaliseResidence } from "./countries.js?v=8.42";
+import { normalisePensionsMore } from "./pensions.js?v=8.42";
 
 // ── STATE + SYNC ────────────────────────────────────────────────────────────
 const SYNC_FIELDS = [
@@ -21,7 +21,7 @@ const SYNC_FIELDS = [
   'stockRet','bondRet','inflation','bondAllocNow','bondAllocRet',
   'retCountry',
   'taxNow','pensionAmt','pensionAge','pension2Amt','pension2Age','pensionUpdated',
-  'partnerInc','partnerRetAge','partnerPension','partnerPensionCountry','partnerPensionAge','healthAfterStop','grossNow','taxHousehold',
+  'partnerInc','partnerKeeps','partnerRetAge','partnerPension','partnerPensionCountry','partnerPensionAge','healthAfterStop','grossNow','taxHousehold',
   'propBuyYear','propPrice','propDownPct','propTxCostPct','propMortgageRate','propMortgageTerm','propRentSaved','propFixedYears','propRateAfter','propCharges','propHerShare',
   'childBirthYear','partnerLeaveMonths','partnerLeaveIncome','childCostYearly','childBenefit','childCostUntilAge','childMaternityMonths','childMaternityIncome',
   'sc1name','sc2name','sc3name','sc4name','sc5name',

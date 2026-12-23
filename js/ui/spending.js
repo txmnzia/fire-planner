@@ -1,16 +1,16 @@
 // Spending refresh (v8.7): read-outs under the four spending numbers and the
 // "last refreshed" date. The numbers come from the engine (investNowMonthly), so
 // the read-out is the same calculation the projection uses in year one.
-import { el, eur, numVal } from "../util.js?v=8.41";
-import { investNowMonthly, partnerShare, firstPensionAge } from "../engine.js?v=8.41";
-import { healthPresetMonthly, DE_HEALTH, FR_HEALTH } from "../health.js?v=8.41";
-import { netPay, hasNetCalc } from "../netPay.js?v=8.41";
-import { accrualGrossMonthly, pensionNet } from "../pensions.js?v=8.41";
-import { payContext, resolvePay } from "../inputs.js?v=8.41";
-import { pensionReadoutRows } from "./pensions.js?v=8.41";
-import { fmtMoney } from "./situation.js?v=8.41";
-import { depositCheck } from "../ibkr.js?v=8.41";
-import { state } from "../state.js?v=8.41";
+import { el, eur, numVal } from "../util.js?v=8.42";
+import { investNowMonthly, partnerShare, firstPensionAge } from "../engine.js?v=8.42";
+import { healthPresetMonthly, DE_HEALTH, FR_HEALTH } from "../health.js?v=8.42";
+import { netPay, hasNetCalc } from "../netPay.js?v=8.42";
+import { accrualGrossMonthly, pensionNet } from "../pensions.js?v=8.42";
+import { payContext, resolvePay } from "../inputs.js?v=8.42";
+import { pensionReadoutRows } from "./pensions.js?v=8.42";
+import { fmtMoney } from "./situation.js?v=8.42";
+import { depositCheck } from "../ibkr.js?v=8.42";
+import { state } from "../state.js?v=8.42";
 
 export const REFRESH_FIELDS = ['samPersonalNow', 'samPaysIn', 'partnerPaysIn', 'yearlyItems'];
 export const STALE_DAYS = 183;
@@ -68,7 +68,7 @@ export function renderPartnerReadout(gl) {
   if (!(gl.partnerInc > 0) || !(you > 0)) { host.innerHTML = ''; return; }
   const pro = partnerShare(gl.partnerInc, you), real = investNowMonthly(gl, you).share;
   host.innerHTML = '<div>Pro rata today would be <b>' + Math.round(pro * 100) + '%</b> <span class="tgt">(her ' + eur(gl.partnerInc) + ' \u00f7 both ' + eur(gl.partnerInc + you) + ')</span>; she really pays <b>' + Math.round(real * 100) + '%</b> of the joint costs.</div>' +
-    '<div class="tgt">Pro rata is used once one of you stops working or your pay changes.</div>';
+    '<div class="tgt">Pro rata is used once one of you stops working or your pay changes: at most half, and at most <b>' + eur(Math.max(0, gl.partnerInc - (gl.partnerKeeps || 0))) + '/mo</b> while she works (her take-home minus what she keeps).</div>';
 }
 
 // Health insurance read-out (v8.26): the estimate per country you would live in

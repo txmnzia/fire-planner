@@ -144,8 +144,8 @@ year, it silently shrinks by ~2%/yr.
 
 **I11 — An input that drives the numbers must be visible.**
 An input the engine reads must have a visible field wherever it matters (was F8 — an
-entire analysis hinged on a hidden field). `swr` is the one hidden input left: it only
-sets your share-income for her share in retirement (ENGINE.md 4.6).
+entire analysis hinged on a hidden field). `swr` is the one hidden input left:
+since v8.42 only the dormant % mode reads it.
 
 **I12 — Monte Carlo reuses `project()` — never fork it.**
 MC injects `opts.returnSeq` (and `opts.guardWR0` for the guardrail) into the same engine. All planning logic changes propagate

@@ -1,5 +1,5 @@
-import { el, fmtK } from "../util.js?v=8.41";
-import { state } from "../state.js?v=8.41";
+import { el, fmtK } from "../util.js?v=8.42";
+import { state } from "../state.js?v=8.42";
 
 // ── TABLE ──────────────────────────────────────────────────────────────────
 export function renderTable(projs,gl) {
@@ -38,6 +38,8 @@ export function renderTable(projs,gl) {
     ['Partner Contribution', (r,i)=>money(r.partnerContrib||null,'pos','+')],
     ['  Partner Share',      (r,i)=>pct(Math.round((r.partnerShare||0)*100))],
   );
+  // v8.42: already out of Spending, shown so the cut is never hidden
+  if (rows.some(r => r.trim > 0)) ROWS.push(['Spent less (she cannot pay it)', (r,i)=>money(r.trim>0?r.trim:null,'','')]);
   // % mode: the reserve for costs that end, not drawn on (v8.24)
   if (rows.some(r => r.setAside > 0)) ROWS.push(['Reserved (costs that end)', (r,i)=>money(r.setAside>0?r.setAside:null,'','')]);
   // v8.28: German yearly fund tax (Vorabpauschale), paid from the portfolio

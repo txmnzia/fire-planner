@@ -151,6 +151,7 @@ first entry).
 | Parameter | Input ID | Default | Unit | Notes |
 |-----------|----------|---------|------|-------|
 | Her take-home / month | `partnerInc` | — (0) | EUR/month | Sets her share of shared costs once one of you stops working (or your pay changes). Never added to your income |
+| She keeps for herself / month | `partnerKeeps` | 500 | EUR/month | v8.42. Always hers. Once one of you stops, she pays at most half of the shared costs and at most her income minus this; what is missing is spent less by both |
 | Age she stops working | `partnerRetAge` | 45 | years | Her age; her salary stops then |
 | Her year of birth | `partnerBirthYear` | — (same as you) | year | Optional; shifts when her stop and pension ages are reached |
 | Her pension / month | `partnerPension` | — (0) | EUR/month | Gross as printed, from her pension age; used net of its country's charges like yours (v8.25) |
@@ -650,14 +651,18 @@ once you have stopped, else 1):
 ```
 joint      = samPaysIn + partnerPaysIn                       (today's €/mo)
 samInc(y)  = before your retirement: your pay (pay changes, parental leave)
-             after:  your pension (if started) + start-of-year portfolio × SWR × netFrac
-             (netFrac = 1 − gainFrac × taxRate; SWR is used even in Fixed mode, for the share only)
+             after:  what you live on that year: yourCost(y), or your pension when it is higher
+             (v8.42; solved together with the share, `selfFundedCost`; it never follows the markets)
 herInc(y)  = partnerInc until HER partnerRetAge (her age via partnerBirthYear)
            + partnerPension from HER partnerPensionAge        (no draw: her savings are not modelled)
 share(y)   = while you both work AND your pay is today's (no pay change, no leave):
                min(1, partnerPaysIn / joint)                  (actualShare: what she really pays)
              otherwise:
-               herInc / (herInc + samInc);  0 if both are 0   (partnerShare, no floor or cap)
+               herInc / (herInc + samInc);  0 if both are 0   (partnerShare), then limited:
+fair(y)    = min(share, 50%) × shared(y)                      (v8.42, splitShared; not on her real share)
+contrib(y) = min(fair, max(0, herInc − partnerKeeps × 12 × infl))
+trim(y)    = min(fair − contrib, flexible shared costs)       (spent less by both: not rent, loan, child, home)
+shared(y) −= trim(y);  share(y) = contrib / shared
 shared(y)  = max(0, (joint × 12 + yearlyItems) × m × infl + child cost + mortgage − rent saved)
 yourCost(y)= samPersonalNow × 12 × m × infl + shared(y) × (1 − share(y))
 ```
@@ -682,9 +687,10 @@ yourCost(y)= samPersonalNow × 12 × m × infl + shared(y) × (1 − share(y))
   the 70% rule). Otherwise the grid shows "missing", never a confident €0 target.
 
 **Your FIRE number with a partner** — the DCF `fireTarget` (average-markets stop age,
-Coast number). Your cost is priced at the share that holds when your
-portfolio *equals* the target: then your sustainable draw plus pension equals your cost,
+Coast number). Your cost is the same as in the projection (v8.42):
+your income for the split is what you live on,
 so the share solves `c = P + S × (1 − share(herInc, c))` (closed form, `selfFundedCost`).
+The v8.42 limits are then applied to that share, which is still the fixed point (tested).
 
 - `Σₖ max(0, yourCost(y) − your pension(y)) × taxMult_k / (1+r)^(k+1)` year by year to
   `lifeExp`, plus a retirement-era purchase cost. (The % mode year-one rule and its

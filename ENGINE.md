@@ -84,7 +84,7 @@ Built by `getGlobals()` and `getScenario(s, gl)` in `js/inputs.js`. Units:
 | Portfolio | `invested`, `gainFrac` (today's unrealised gain share, clamped 0–0.99), `cash`, `cashReturn` |
 | Markets | `stockRet`, `bondRet`, `inflation`, `stockAlloc` (= 1 − bonds now), `bondAllocRet` (bonds at the stop) |
 | Tax | `taxRate` (= `residence[0].tax`), `residence` (`buildResidence` in `js/countries.js`: `[{from:null, country, tax, col:1}, …moves {from, country, tax, col, off}]`), `taxJoint` (married/PACS; Vorabpauschale allowance ×2 and pay calculators) |
-| Withdrawal | `wdMode` (always `'fixed'` since v8.38), `guardCut` (0, 0.05, 0.10 default, 0.15), `swr` (hidden input fixed at 4 → 0.04; still read, see 4.6) |
+| Withdrawal | `wdMode` (always `'fixed'` since v8.38), `guardCut` (0, 0.05, 0.10 default, 0.15), `swr` (hidden input fixed at 4 → 0.04; since v8.42 only read by the dormant % mode) |
 | Your spending (one model, v8.8) | `samPersonalNow` (your own), `samPersonalRet = own × retMult`, `samPaysIn`, `partnerPaysIn`, `sharedNow = samPaysIn + partnerPaysIn` (joint account, includes rent), `sharedRet = (joint − rent) × retMult + rent`, `retMult = 1 + clamp(retSpendChange, −0.9, 1)`, `yearlyItems` (€/yr, shared), `yearlyItemsRet = yearlyItems × retMult`, `rentInJoint: true` |
 | Housing | `propRentSaved` (rent today, €/mo, inside the joint account), `rentMoves` (`[{from, rent, off}]`, sorted) |
 | Pensions | `pensionAmt` (German, net via `pensionNet('DE', gross)`), `pensionAge`, `pension2Amt` (French, net), `pension2Age`, `pensionsMore` (`[{amt net, age}]`, `pensionsMoreNet`) |
@@ -214,7 +214,7 @@ g, netFrac on pag
 pAnn = pensionMonthlyAt(gl, age) × 12 × infl     // your pensions (net), each from its own age
 alone:   annRetSpend = soloSpend(gl, true, yr) × 12 × infl + healthCostAt(gl, yr)
          budget = max(0, annRetSpend + child + mortgage + ownership − rentSaved)
-partner: tp = twoPersonCost(yr, sc, gl, pAnn + samDrawStart, 0, true)
+partner: tp = selfFundedCost(yr, sc, gl, pAnn, 0)            // v8.42
          budget = max(0, tp.samCost)
 row.budgetFull = budget
 row.wrNeed = max(0, budget − pAnn) / w / (P_start + cash_start)   // this year's need ÷ pot
@@ -249,7 +249,7 @@ Notes:
 | Your leave | `incomeInYear` (in `project`) | birth year only, `hasChild`: `(12−m)/12 × pay + m × childMaternityIncome × infl` |
 | Spending alone | `soloSpend(gl, retired, yr)` | `own × col + 0.7 × ((sharedNow − rentToday) + yearlyItems/12) × m × col + 0.7 × rentAt(yr)`; `own` = `samPersonalRet` retired else `samPersonalNow`; `m` = `retMult` retired else 1; `col` = `colAt(gl, yr)`; `SOLO_SHARE = 0.7` |
 | Spending with partner | `householdCosts(yr, sc, gl, retired)` | `samPersonal = own × 12 × infl × col (+ health if retired)`; `sharedBase = (((shared − rentToday) × 12 + yearly) × col + rentAt(yr) × 12) × infl`, `shared`/`yearly` = retirement values when retired; `shared = max(0, sharedBase + child + mortgage + ownership − rentSaved)` |
-| Partner share | `twoPersonCost` | `share = actualShare(gl)` (= `partnerPaysIn / sharedNow`) while you work with unchanged pay and she works, not on leave; else `partnerShare(her.total, samInc) = her / (her + yours)`; `contrib = share × shared`; `samCost = samPersonal + shared − contrib` |
+| Partner share | `twoPersonCost` | `share = actualShare(gl)` (= `partnerPaysIn / sharedNow`) while you work with unchanged pay and she works, not on leave; else `partnerShare(her.total, samInc) = her / (her + yours)`, limited by `splitShared` (v8.42): `fair = min(share, 0.5) × shared`, `contrib = min(fair, her.total − partnerKeeps)`, `trim = min(fair − contrib, flexible)`, `shared −= trim`; `samCost = samPersonal + shared − contrib`. `gl.partnerKeeps` absent = no limit (golden master) |
 | Her income | `partnerIncomeAt(yr, gl, 0, sc)` | her age = yours + `partnerAgeOff`; salary `partnerInc × 12 × infl` while her age < `partnerRetAge` (birth year with child: leave months at `partnerLeaveIncome`); pension `partnerPension × 12 × infl` from `partnerPensionAge`; no savings, no draw |
 | Child | `childCostAt(gl, yr)` | child age in `[0, childCostUntilAge)`: `max(0, childCostYearly − benefit × 12) × infl` |
 | Child benefit | `childBenefitAt` | typed `childBenefit`, else `CHILD_BENEFIT[country that year]` (DE 259, FR 0), while child age < min(`childCostUntilAge`, 25) |
@@ -269,14 +269,14 @@ Notes:
 
 ### 4.6 The partner in retirement
 
-- Your share-income in the projection: `samInc = pAnn + samDrawStart`,
-  `samDrawStart = max(0, P_start) × gl.swr × netFrac_start` (the hidden 4%). This only
-  sets her share; your withdrawal is still `budget − pension`.
-- The FIRE target with partner uses `selfFundedCost` instead: the fixed point where your
+- Your share-income is what you live on, in the projection, Monte Carlo, `yearOneBudget`
+  and the FIRE target alike (v8.42): `selfFundedCost`, the fixed point where your
   income for the share equals your cost,
   `c = (P + S − h + √((h − P − S)² + 4Ph)) / 2`, then
   `share = partnerShare(h, max(c, pension))`, `c = P + S − share·S`
-  (P = your personal, S = shared, h = her income).
+  (P = your personal, S = shared, h = her income), then the limits of `splitShared`.
+- Before v8.42 the projection used pension + 4% × start-of-year portfolio, so her share
+  rose in a crash (AUDIT 2026-12-21 F1). The dormant % mode still does.
 
 ### 4.7 The deficit chain and `infeasibleYear`
 
@@ -316,6 +316,7 @@ In fixed mode, `row.shortfall` is non-zero only in such years.
 | `budgetFull`, `guardCut` | ret: budget before the guardrail; the cut (MC only) |
 | `shortfall` | net € that could not be paid (4.7) |
 | `partnerContrib`, `partnerShare`, `samShareIncome`, `partnerIncome` | partner scenarios: her contribution, her share, your income used for the share, her salary + pension |
+| `trim` | partner scenarios (v8.42): spent less by both because she cannot pay her fair part; already out of `spending`. Not counted as a short year, like `guardCut` |
 
 `rowCost(row) = max(0, spending + childCost + mortgagePayment + ownership − rentSavings − partnerContrib)`
 is the one definition of "your cost in a row" (Explanation tab, MC `budgetYear`).
@@ -583,9 +584,7 @@ Labelled as modelling choices, not bugs. Sources: code comments, AUDIT.md, DECIS
    retirement the cash draw is the **gross** need (`gross − pag`), the same tax factor
    as a sale; in working years it is the net need.
 5. **Partner**: her money is never your income; her savings are not modelled. In
-   retirement her share follows your pension + 4% × start-of-year portfolio, while the
-   FIRE target uses the `selfFundedCost` fixed point (AUDIT 2026-11 ratify item 3:
-   this dampens MC shortfalls). The guardrail's never-cut part uses the full
+   retirement her share follows her income and what you live on, never the markets (v8.42). The guardrail's never-cut part uses the full
    child/mortgage/ownership/health amounts even when only your share is in the budget.
 6. **Living alone** costs 70% of the couple's shared costs and rent (`SOLO_SHARE`).
 7. **Property**: home value grows with inflation only; equity is outside `values` and

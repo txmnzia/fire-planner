@@ -1,5 +1,5 @@
-import { healthPresetMonthly } from "./health.js?v=8.41";
-import { accrualGrossMonthly, pensionNet } from "./pensions.js?v=8.41";
+import { healthPresetMonthly } from "./health.js?v=8.42";
+import { accrualGrossMonthly, pensionNet } from "./pensions.js?v=8.42";
 // ── MATH ───────────────────────────────────────────────────────────────────
 export function portReturnAt(gl, age, retAge) {
   const sNow=gl.stockAlloc, sRet=1-gl.bondAllocRet;
@@ -213,7 +213,7 @@ export function pensionList(gl) {
 const clamp01 = x => Math.max(0, Math.min(1, x));
 // The money parts of a twoPersonCost result for a part w of a year (v8.40: the first
 // year runs from today, not from 1 January). The share and her income stay yearly.
-const TP_MONEY = ['samPersonal', 'sharedBase', 'partnerPersonal', 'child', 'mortgage', 'ownership', 'rentSaved', 'shared', 'health', 'contrib', 'samCost'];
+const TP_MONEY = ['samPersonal', 'sharedBase', 'partnerPersonal', 'child', 'mortgage', 'ownership', 'rentSaved', 'shared', 'health', 'contrib', 'trim', 'samCost'];
 function scaleTp(tp, w) {
   if (w === 1) return tp;
   const o = { ...tp };
@@ -337,7 +337,31 @@ export function householdCosts(yr, sc, gl, samRetired, noTemp) {
   }
   const ownership = ownershipAnnual(gl, sc, yr);   // v8.13: charges + upkeep, shared like the rest
   const shared = Math.max(0, sharedBase + child + mortgage + ownership - rentSaved);
-  return { samPersonal, sharedBase, partnerPersonal, child, mortgage, ownership, rentSaved, shared, health };
+  // v8.42: the part of the shared costs you could spend less on (not rent, loan, child, home)
+  const flexible = Math.min(shared, Math.max(0, nonHousing*col*infl));
+  return { samPersonal, sharedBase, partnerPersonal, child, mortgage, ownership, rentSaved, shared, health, flexible };
+}
+
+// What she really pays under the income split (v8.42, owner, DECISIONS 2026-12-23).
+// Her fair part = share × shared, at most half. She never pays more than her income
+// less what she keeps for herself (gl.partnerKeeps, today's €/mo). What is missing is
+// not paid by you: you both spend that much less (`trim`), out of the flexible shared
+// costs only; anything beyond those stays with you. Returns the household costs after
+// the trim, so contrib + samCost = samPersonal + shared still holds.
+// gl.partnerKeeps absent = no limit (the pre-v8.42 rule, golden master).
+export const PARTNER_MAX_SHARE = 0.5;
+export function splitShared(hc, her, share, gl, yr) {
+  let contrib = share*hc.shared, trim = 0;
+  if (gl.partnerKeeps != null) {
+    const fair = Math.min(share, PARTNER_MAX_SHARE)*hc.shared;
+    const keeps = gl.partnerKeeps*12*Math.pow(1+gl.inflation, yr - gl.baseYear);
+    contrib = Math.min(fair, Math.max(0, her.total - keeps));
+    trim = Math.min(fair - contrib, hc.flexible);
+  }
+  const shared = hc.shared - trim;
+  return { ...hc, sharedBase: hc.sharedBase - trim, shared, trim, contrib,
+           share: gl.partnerKeeps != null ? (shared > 0 ? contrib/shared : 0) : share,
+           samCost: hc.samPersonal + shared - contrib };
 }
 
 // Your net cost in year yr given YOUR income for the share (samInc, nominal €/yr).
@@ -351,8 +375,9 @@ export function twoPersonCost(yr, sc, gl, samInc, herDrawAnn, samRetired, noTemp
   // her real share is today's arrangement: not while her pay differs (her leave)
   const real = (!samRetired && her.working && !her.onLeave && !payChanged) ? actualShare(gl) : null;
   const share = real != null ? real : partnerShare(her.total, samInc);
-  const contrib = share*hc.shared;
-  return { ...hc, her, samInc, share, shareReal: real != null, contrib, samCost: hc.samPersonal + hc.shared - contrib };
+  // her real share is a fact, so it has no limit; the income split does (v8.42)
+  const split = splitShared(hc, her, share, real != null ? { ...gl, partnerKeeps: null } : gl, yr);
+  return { ...split, her, samInc, shareReal: real != null };
 }
 
 // What you really invest per month today (v8.7, Spending refresh read-out):
@@ -378,9 +403,11 @@ export function selfFundedCost(yr, sc, gl, samPensionAnn, herDrawAnn, noTemp) {
   // c ≥ pension: your income is your cost (c). Otherwise the pension alone is
   // your income (no draw needed); the cost then stays below the pension.
   const share = partnerShare(h, c >= pen ? c : pen);
-  const contrib = share*S;
-  c = P + S - contrib;
-  return { ...hc, her, samInc: Math.max(c, pen), share, contrib, samCost: c };
+  // v8.42: the limits only lower what comes off your cost to a constant, which raises c;
+  // the unlimited fixed point then no longer applies and the limited one is direct, so
+  // applying them to its share gives the fixed point (tested).
+  const split = splitShared(hc, her, share, gl, yr);
+  return { ...split, her, samInc: Math.max(split.samCost, pen) };
 }
 
 // Card note: what the partner contributes (today's €/mo) when you retire, until
@@ -1010,7 +1037,12 @@ export function project(sc, gl, opts) {
       if (twoP) {
         // your net cost, with your share-income = pension + start-of-year sustainable draw
         // (full-year amounts for the share, then the part of the year left, v8.40)
-        tp = scaleTp(twoPersonCost(yr, sc, gl, pAnn/w + samDrawStart, herDraw, true), w);
+        // v8.42 (owner): your income for the split is what you live on that year (your cost,
+        // or your pension when it is higher), the same definition as the FIRE number and
+        // yearOneBudget. It was pension + 4% of the portfolio, which understated it when you
+        // draw more than 4% and moved with the markets (AUDIT 2026-12-21 F1).
+        tp = scaleTp(gl.wdMode==="swr" ? twoPersonCost(yr, sc, gl, pAnn/w + samDrawStart, herDraw, true)
+                                       : selfFundedCost(yr, sc, gl, pAnn/w, herDraw), w);
         annRetSpend = tp.samPersonal + tp.shared - tp.child - tp.mortgage - tp.ownership + tp.rentSaved;
         childCost = tp.child;
         budget = Math.max(0, tp.samCost);
@@ -1094,6 +1126,7 @@ export function project(sc, gl, opts) {
       const her = tp ? tp.her : partnerIncomeAt(yr, gl, 0, sc);
       row.partnerContrib = Math.round(tp ? tp.contrib : 0);   // real past spending override: no split
       row.partnerShare = tp ? tp.share : 0;
+      if (tp && gl.partnerKeeps != null) row.trim = Math.round(tp.trim);   // spent less, because she cannot pay it (v8.42)
       row.samShareIncome = Math.round(tp ? tp.samInc : 0);
       row.partnerIncome = Math.round(her.salary + her.pension);
     }

@@ -1,9 +1,9 @@
-import { el, eur } from "../util.js?v=8.41";
-import { state } from "../state.js?v=8.41";
-import { getScenarioName } from "../inputs.js?v=8.41";
-import { portReturnAt, yearOneBudget, yearOnePermBudget, project, pensionMonthlyAt, pensionList, taxRateAt, scGl, rowCost, priceAtBuy, fullFirstRow } from "../engine.js?v=8.41";
-import { computeCardMetrics } from "./cards.js?v=8.41";
-import { FLOW_COLORS } from "./charts.js?v=8.41";
+import { el, eur } from "../util.js?v=8.42";
+import { state } from "../state.js?v=8.42";
+import { getScenarioName } from "../inputs.js?v=8.42";
+import { portReturnAt, yearOneBudget, yearOnePermBudget, project, pensionMonthlyAt, pensionList, taxRateAt, scGl, rowCost, priceAtBuy, fullFirstRow } from "../engine.js?v=8.42";
+import { trimText, computeCardMetrics } from "./cards.js?v=8.42";
+import { FLOW_COLORS } from "./charts.js?v=8.42";
 
 // ── EXPLANATION TAB ──────────────────────────────────────────────────────────
 // "Your plan, explained": turns the selected scenario's projection into a
@@ -542,8 +542,10 @@ export function renderExplanation(projs, gl, scenarios) {
     const share0 = Math.round(((rows[0] || {}).partnerShare || 0) * 100);
     twoHtml = '<div class="expl-sect-hd">With your partner</div>' +
       '<div class="expl-two"><p>Her money stays hers. Your FIRE number covers <em>your</em> cost: your own spending plus your part of the joint account and yearly items. ' +
-      "Today she pays <strong>" + share0 + "%</strong> of the shared costs (what she pays in). Once you stop working, her share follows your two incomes: " +
-      Math.round((n.share || 0) * 100) + "% when you stop, about " + eur(n.contribMonthly || 0) + "/mo in today's €." +
+      "Today she pays <strong>" + share0 + "%</strong> of the shared costs (what she pays in). Once you stop working, her share follows her income and what you live on: " +
+      Math.round(m.contribShare * 100) + "% when you stop, about " + eur(m.contribMonthly) + "/mo in today's €." +
+      (gl.partnerKeeps != null ? " She never pays more than half, and always keeps " + eur(gl.partnerKeeps) + "/mo of her income." : "") +
+      (m.trimSpans.length ? " In some years her fair part is more than she can pay, so you both spend less, by your age (today's €): <strong>" + trimText(m.trimSpans) + "</strong>. The plan counts on it." : "") +
       (n.untilHerAge != null && n.costAfterMonthly != null ? " From her age " + n.untilHerAge + " your cost becomes " + eur(n.costAfterMonthly) + "/mo (today's €)." : "") +
       " Target " + eur(t.partialTarget) + ", you'd have " + eur(t.partialNW) + ": <strong>" + (t.partialOk ? "funded" : "short by " + eur(t.partialTarget - t.partialNW)) + "</strong>.</p></div>";
   }

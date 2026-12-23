@@ -44,7 +44,7 @@ truth for units. Rates arrive **already divided by 100** (decimals); money input
 | `gainFrac` | decimal 0–0.99, unrealized-gain share of the portfolio **today** — only the seed for cost basis (I1) |
 | `pensionAmt`, `pensionAge`, `pension2Amt`, `pension2Age`, `pensionsMore` | EUR/month today's money, **net** (`pensionNet` in `getGlobals`); age each starts; `scGl` adds rights earned until the stop (`accruedPensions`) |
 | `windfalls` | array of `{yr, amt}` — nominal EUR landing in calendar year `yr` |
-| `wdMode`, `swr`, `guardCut` | `wdMode` always `'fixed'` since v8.38 (the `'swr'` branches are dormant, ENGINE.md 4.9); `swr` only sets your share-income for her share in retirement; `guardCut` = the bad-year guardrail cut (decimal, default 0.10) |
+| `wdMode`, `swr`, `guardCut` | `wdMode` always `'fixed'` since v8.38 (the `'swr'` branches are dormant, ENGINE.md 4.9); `swr` is only read by the dormant % mode (v8.42); `guardCut` = the bad-year guardrail cut (decimal, default 0.10) |
 | `partnerInc`, `partnerRetAge`, `partnerPension`, `partnerPensionAge` | EUR/month; partner's own ages |
 | `samPersonalNow/Ret`, `samPaysIn`, `partnerPaysIn`, `sharedNow/Ret`, `yearlyItems(Ret)`, `retMult` | your spending, one model (v8.8): your own, the joint account, yearly items, the change once you stop |
 | `partnerAgeOff` | years; **partnerAge = yourAge + partnerAgeOff** (from `partnerBirthYear`, 0 if unset) |

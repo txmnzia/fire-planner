@@ -1,6 +1,6 @@
-import { el, fmt } from "../util.js?v=8.41";
-import { state } from "../state.js?v=8.41";
-import { planLineFor } from "./planLine.js?v=8.41";
+import { el, fmt } from "../util.js?v=8.42";
+import { state } from "../state.js?v=8.42";
+import { planLineFor } from "./planLine.js?v=8.42";
 
 // Chart.js instances are module-private; other modules resize via resizeResultsCharts().
 let chart = null, allocChart = null;

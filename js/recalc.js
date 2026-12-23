@@ -1,22 +1,22 @@
-import { el, eur, numVal } from "./util.js?v=8.41";
-import { state } from "./state.js?v=8.41";
-import { getGlobals, getScenario } from "./inputs.js?v=8.41";
-import { renderSummaryTiles, withStopAges, withConfidenceAges, STOP_AGE_MAX } from "./ui/cards.js?v=8.41";
-import { buildChart, buildFlowChart } from "./ui/charts.js?v=8.41";
-import { renderTable } from "./ui/table.js?v=8.41";
-import { renderExplanation } from "./ui/explanation.js?v=8.41";
-import { updateLabels } from "./ui/controls.js?v=8.41";
-import { markMcStale, scheduleMcRun, mcBandsFor } from "./ui/mcTab.js?v=8.41";
-import { scheduleSave } from "./sync.js?v=8.41";
-import { renderIssues } from "./ui/issues.js?v=8.41";
-import { renderPlans } from "./ui/plans.js?v=8.41";
-import { renderSpendReadout } from "./ui/spending.js?v=8.41";
-import { renderAssumptions } from "./ui/situation.js?v=8.41";
-import { renderCheckin } from "./ui/ibkr.js?v=8.41";
-import { renderResNotes, renderPropReadout } from "./ui/housing.js?v=8.41";
-import { renderUpdatePanel } from "./ui/versions.js?v=8.41";
-import { renderTiles } from "./ui/tiles.js?v=8.41";
-import { renderDefaults } from "./ui/defaults.js?v=8.41";
+import { el, eur, numVal } from "./util.js?v=8.42";
+import { state } from "./state.js?v=8.42";
+import { getGlobals, getScenario } from "./inputs.js?v=8.42";
+import { renderSummaryTiles, withStopAges, withConfidenceAges, STOP_AGE_MAX } from "./ui/cards.js?v=8.42";
+import { buildChart, buildFlowChart } from "./ui/charts.js?v=8.42";
+import { renderTable } from "./ui/table.js?v=8.42";
+import { renderExplanation } from "./ui/explanation.js?v=8.42";
+import { updateLabels } from "./ui/controls.js?v=8.42";
+import { markMcStale, scheduleMcRun, mcBandsFor } from "./ui/mcTab.js?v=8.42";
+import { scheduleSave } from "./sync.js?v=8.42";
+import { renderIssues } from "./ui/issues.js?v=8.42";
+import { renderPlans } from "./ui/plans.js?v=8.42";
+import { renderSpendReadout } from "./ui/spending.js?v=8.42";
+import { renderAssumptions } from "./ui/situation.js?v=8.42";
+import { renderCheckin } from "./ui/ibkr.js?v=8.42";
+import { renderResNotes, renderPropReadout } from "./ui/housing.js?v=8.42";
+import { renderUpdatePanel } from "./ui/versions.js?v=8.42";
+import { renderTiles } from "./ui/tiles.js?v=8.42";
+import { renderDefaults } from "./ui/defaults.js?v=8.42";
 
 // ── RECALC ──────────────────────────────────────────────────────────────────
 export function recalc() {

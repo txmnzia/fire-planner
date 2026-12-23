@@ -2,12 +2,13 @@
 // value falls back to a preset or another field shows that value as its grey
 // placeholder, never a word like "preset" or "estimate". When the value depends
 // on where you live, the countries in your plan are shown in order ("259 → 0").
-import { el } from "../util.js?v=8.41";
-import { COUNTRY_TAX } from "../taxTable.js?v=8.41";
-import { buyCostPreset } from "../countries.js?v=8.41";
-import { residenceAt, CHILD_BENEFIT } from "../engine.js?v=8.41";
-import { healthPresetMonthly } from "../health.js?v=8.41";
-import { fmtMoney } from "./situation.js?v=8.41";
+import { el } from "../util.js?v=8.42";
+import { COUNTRY_TAX } from "../taxTable.js?v=8.42";
+import { buyCostPreset } from "../countries.js?v=8.42";
+import { residenceAt, CHILD_BENEFIT } from "../engine.js?v=8.42";
+import { healthPresetMonthly } from "../health.js?v=8.42";
+import { PARTNER_KEEPS_DEFAULT } from "../inputs.js?v=8.42";
+import { fmtMoney } from "./situation.js?v=8.42";
 
 const num = v => String(+(+v).toFixed(2));
 const money = v => fmtMoney(Math.round(v));
@@ -29,4 +30,5 @@ export function renderDefaults(gl) {
   ph('propRateAfter', num((gl.propMortgageRate || 0) * 100));
   ph('propCharges_disp', '0');
   ph('grossNow_disp', '0');
+  ph('partnerKeeps_disp', money(PARTNER_KEEPS_DEFAULT));
 }

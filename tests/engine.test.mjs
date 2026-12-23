@@ -190,14 +190,15 @@ test('two-person 4 — share switches to the pension ratio in her retirement yea
   assert.equal(partnerIncomeAt(2048, gl).working, false);
 });
 
-test('two-person 5 — after your retirement your share-income = pension + SWR draw net of CGT', () => {
+test('two-person 5 — after your retirement your share-income = what you live on (fixed) or pension + SWR draw (% mode)', () => {
   // Retire now (35), pension already flowing; start portfolio 150,000 at 25%
   // gain, France 30%: 700·12 + 150,000·0.04·(1 − 0.25·0.30) = 8,400 + 5,550.
-  for (const wdMode of ['swr', 'fixed']) {
-    const gl = flat({ wdMode, pensionAge: 35, pensionAmt: 700 });
-    const p = project(makeSc({ hasPartner: true, retAge: 35 }), gl);
-    assert.equal(p.rows[0].samShareIncome, 13950, wdMode);
-  }
+  const run = wdMode => project(makeSc({ hasPartner: true, retAge: 35 }), flat({ wdMode, pensionAge: 35, pensionAmt: 700 })).rows[0].samShareIncome;
+  assert.equal(run('swr'), 13950);
+  // v8.42, fixed: your own 13,200, shared 26,400, she earns 21,600. Your cost c solves
+  // c = 13,200 + 26,400 × c / (21,600 + c) → c² − 18,000c − 285,120,000 = 0
+  // → c = 9,000 + √(81,000,000 + 285,120,000) = 28,134 (above the pension of 8,400)
+  assert.equal(run('fixed'), 28134);
 });
 
 test('two-person 6 — scenario without partner: budget = your personal + solo shared, no contribution', () => {
